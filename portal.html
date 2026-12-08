@@ -6,23 +6,38 @@
   <title>District Operations Portal | Galla Transport Technologies</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }
-    .container { max-width: 1000px; margin: 0 auto; }
+    .container { max-width: 1100px; margin: 0 auto; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+    .tabs { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; }
+    .tab-btn { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; padding: 0.7rem 1.25rem; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .tab-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
     .stat { font-size: 2rem; font-weight: 700; color: #38bdf8; }
-    input, button { padding: 0.65rem 1rem; border-radius: 6px; border: 1px solid #475569; font-size: 1rem; }
+    input, button { padding: 0.6rem 0.9rem; border-radius: 6px; border: 1px solid #475569; font-size: 0.95rem; }
     input { background: #0f172a; color: #fff; }
     input[type="password"] { width: 240px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:hover:not(:disabled) { background: #1d4ed8; }
     button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+    .btn-sm { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+    .btn-danger { background: #dc2626; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-secondary { background: #475569; }
+    .btn-secondary:hover { background: #334155; }
+    .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-    th, td { text-align: left; padding: 0.75rem; border-bottom: 1px solid #334155; }
-    th { color: #94a3b8; font-size: 0.85rem; text-transform: uppercase; }
+    th, td { text-align: left; padding: 0.7rem; border-bottom: 1px solid #334155; white-space: nowrap; }
+    th { color: #94a3b8; font-size: 0.82rem; text-transform: uppercase; }
     .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
-    .hidden { display: none; }
+    .hidden { display: none !important; }
     .error { color: #f87171; margin-top: 0.5rem; }
+    /* Modal */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
+    .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+    .field-group { margin-bottom: 0.9rem; }
+    .field-group label { display: block; color: #94a3b8; font-size: 0.85rem; margin-bottom: 0.3rem; }
+    .field-group input { width: 100%; box-sizing: border-box; }
   </style>
 </head>
 <body>
@@ -31,72 +46,121 @@
 
     <!-- Auth Box -->
     <div id="authCard" class="card">
-      <p>Enter your District Access Code to view ridership and fleet status.</p>
+      <p>Enter your District Access Code to manage ridership and student rosters.</p>
       <input type="password" id="tokenInput" placeholder="District Access Code" />
       <button type="button" onclick="unlockPortal()">Unlock Portal</button>
       <div id="authError" class="error"></div>
     </div>
 
-    <!-- Dashboard Content -->
-    <div id="dashboard" class="hidden">
-      <div class="toolbar card" style="margin-bottom: 1.5rem;">
-        <div>
-          <label for="datePicker" style="color: #94a3b8; margin-right: 0.5rem;">Viewing Date:</label>
-          <input type="date" id="datePicker" onchange="loadDashboard()" />
-        </div>
-        <button type="button" onclick="loadDashboard()">Refresh Data</button>
+    <!-- Main Portal -->
+    <div id="portalMain" class="hidden">
+      <div class="tabs">
+        <button type="button" id="tabLogsBtn" class="tab-btn active" onclick="switchTab('logs')">Daily Logs & Fleet</button>
+        <button type="button" id="tabStudentsBtn" class="tab-btn" onclick="switchTab('students')">Student Roster (Edit)</button>
       </div>
 
-      <div class="grid">
-        <div class="card">
-          <div id="scansLabel">Total Scans</div>
-          <div class="stat" id="totalScans">0</div>
+      <!-- TAB 1: DAILY LOGS -->
+      <div id="logsSection">
+        <div class="toolbar card" style="margin-bottom: 1.5rem;">
+          <div>
+            <label for="datePicker" style="color: #94a3b8; margin-right: 0.5rem;">Viewing Date:</label>
+            <input type="date" id="datePicker" onchange="loadDashboard()" />
+          </div>
+          <button type="button" onclick="loadDashboard()">Refresh Data</button>
         </div>
-        <div class="card">
-          <div>Active Buses</div>
-          <div class="stat" id="activeBuses">0</div>
+
+        <div class="grid">
+          <div class="card">
+            <div id="scansLabel">Total Scans</div>
+            <div class="stat" id="totalScans">0</div>
+          </div>
+          <div class="card">
+            <div>Active Buses</div>
+            <div class="stat" id="activeBuses">0</div>
+          </div>
+          <div class="card">
+            <div>Last Sync</div>
+            <div class="stat" id="lastSync" style="font-size: 1.25rem; margin-top: 0.5rem;">--</div>
+          </div>
         </div>
+
         <div class="card">
-          <div>Last Sync</div>
-          <div class="stat" id="lastSync" style="font-size: 1.25rem; margin-top: 0.5rem;">--</div>
+          <h2>Fleet & Bus Counts</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Bus</th><th>Tablet / Device</th><th>Unique Scans</th><th>Last Active</th></tr>
+              </thead>
+              <tbody id="busTable"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+            <h2 style="margin: 0;">Student Scans</h2>
+            <input type="text" id="scanSearch" placeholder="Filter by student, route, or bus..." oninput="resetScanPage()" style="width: 280px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Time</th><th>Student</th><th>Route</th><th>Period</th><th>Bus</th></tr>
+              </thead>
+              <tbody id="scanTable"></tbody>
+            </table>
+          </div>
+          <div class="pagination">
+            <button type="button" id="prevBtn" onclick="changeScanPage(-1)">← Previous 50</button>
+            <span id="pageInfo" style="color: #94a3b8; font-size: 0.9rem;">Showing 0–0 of 0</span>
+            <button type="button" id="nextBtn" onclick="changeScanPage(1)">Next 50 →</button>
+          </div>
         </div>
       </div>
 
-      <div class="card">
-        <h2>Fleet & Bus Counts</h2>
-        <table>
-          <thead>
-            <tr><th>Bus</th><th>Tablet / Device</th><th>Unique Scans</th><th>Last Active</th></tr>
-          </thead>
-          <tbody id="busTable"></tbody>
-        </table>
+      <!-- TAB 2: STUDENT ROSTER EDITOR -->
+      <div id="studentsSection" class="hidden">
+        <div class="card">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+            <div>
+              <h2 style="margin: 0;">Student Roster (<span id="studentCount">0</span>)</h2>
+              <p style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Edits save directly to the Students sheet. Drivers tap REFRESH on tablets to pull updates.</p>
+            </div>
+            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+              <input type="text" id="studentSearch" placeholder="Search name, ID, or route..." oninput="renderStudents()" style="width: 240px;" />
+              <button type="button" onclick="openStudentModal(null)">+ Add Student</button>
+              <button type="button" class="btn-secondary" onclick="loadStudents()">Reload</button>
+            </div>
+          </div>
+
+          <div id="rosterStatus" style="margin-top: 0.75rem; color: #38bdf8; font-size: 0.9rem;"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead id="studentHead"></thead>
+              <tbody id="studentBody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
+    </div>
+  </div>
 
-      <div class="card">
-        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
-          <h2 style="margin: 0;">Student Scans</h2>
-          <input type="text" id="scanSearch" placeholder="Filter by student, route, or bus..." oninput="resetAndRender()" style="width: 280px;" />
-        </div>
-
-        <table>
-          <thead>
-            <tr><th>Time</th><th>Student</th><th>Route</th><th>Period</th><th>Bus</th></tr>
-          </thead>
-          <tbody id="scanTable"></tbody>
-        </table>
-
-        <div class="pagination">
-          <button type="button" id="prevBtn" onclick="changePage(-1)">← Previous 50</button>
-          <span id="pageInfo" style="color: #94a3b8; font-size: 0.95rem;">Showing 0–0 of 0</span>
-          <button type="button" id="nextBtn" onclick="changePage(1)">Next 50 →</button>
-        </div>
+  <!-- ADD / EDIT STUDENT MODAL -->
+  <div id="studentModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 id="modalTitle" style="margin-top: 0;">Edit Student</h2>
+      <div id="modalFields"></div>
+      <div id="modalError" class="error"></div>
+      <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closeStudentModal()">Cancel</button>
+        <button type="button" id="saveStudentBtn" onclick="saveStudent()">Save Changes</button>
       </div>
     </div>
   </div>
 
   <script>
     // Replace with your exact Web App URL copied from Apps Script
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLI2AkaVKI7zCwSPM_ltJwiIVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
     const PAGE_SIZE = 50;
 
     let savedToken = "";
@@ -104,23 +168,32 @@
     let currentPage = 1;
     let currentDateLabel = "";
 
-    const todayLocal = new Date().toLocaleDateString("en-CA");
-    document.getElementById("datePicker").value = todayLocal;
+    let studentHeaders = [];
+    let allStudents = [];
+    let editingRowIndex = null;
+
+    document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
     function unlockPortal() {
       savedToken = document.getElementById("tokenInput").value.trim();
       loadDashboard();
     }
 
-    function resetAndRender() {
-      currentPage = 1;
-      renderScans();
+    function switchTab(tab) {
+      const isLogs = tab === "logs";
+      document.getElementById("logsSection").classList.toggle("hidden", !isLogs);
+      document.getElementById("studentsSection").classList.toggle("hidden", isLogs);
+      document.getElementById("tabLogsBtn").classList.toggle("active", isLogs);
+      document.getElementById("tabStudentsBtn").classList.toggle("active", !isLogs);
+
+      if (!isLogs && allStudents.length === 0) {
+        loadStudents();
+      }
     }
 
-    function changePage(delta) {
-      currentPage += delta;
-      renderScans();
-    }
+    /* --- DAILY LOGS --- */
+    function resetScanPage() { currentPage = 1; renderScans(); }
+    function changeScanPage(delta) { currentPage += delta; renderScans(); }
 
     function renderScans() {
       const q = (document.getElementById("scanSearch").value || "").toLowerCase().trim();
@@ -135,8 +208,7 @@
 
       const total = filtered.length;
       const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-      if (currentPage > totalPages) currentPage = totalPages;
-      if (currentPage < 1) currentPage = 1;
+      currentPage = Math.min(Math.max(1, currentPage), totalPages);
 
       const startIdx = (currentPage - 1) * PAGE_SIZE;
       const endIdx = Math.min(startIdx + PAGE_SIZE, total);
@@ -184,7 +256,7 @@
 
         errEl.textContent = "";
         document.getElementById("authCard").classList.add("hidden");
-        document.getElementById("dashboard").classList.remove("hidden");
+        document.getElementById("portalMain").classList.remove("hidden");
 
         document.getElementById("scansLabel").textContent = `Total Scans (${data.date})`;
         document.getElementById("totalScans").textContent = data.totalScansToday;
@@ -208,6 +280,134 @@
         renderScans();
       } catch (err) {
         errEl.textContent = "Error: " + err.message;
+      }
+    }
+
+    /* --- STUDENT ROSTER EDITOR --- */
+    async function loadStudents() {
+      const statusEl = document.getElementById("rosterStatus");
+      statusEl.textContent = "Loading student roster...";
+
+      try {
+        const url = `${APPS_SCRIPT_URL}?action=portalStudents&token=${encodeURIComponent(savedToken)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (data.error) {
+          statusEl.textContent = "Error: " + data.error;
+          return;
+        }
+
+        studentHeaders = data.headers || [];
+        allStudents = data.rows || [];
+        statusEl.textContent = "";
+        renderStudents();
+      } catch (err) {
+        statusEl.textContent = "Error loading roster: " + err.message;
+      }
+    }
+
+    function renderStudents() {
+      const q = (document.getElementById("studentSearch").value || "").toLowerCase().trim();
+      const filtered = q
+        ? allStudents.filter(r => r.cells.some(c => String(c || "").toLowerCase().includes(q)))
+        : allStudents;
+
+      document.getElementById("studentCount").textContent = filtered.length;
+
+      document.getElementById("studentHead").innerHTML = `
+        <tr>
+          <th>Actions</th>
+          ${studentHeaders.map(h => `<th>${h}</th>`).join("")}
+        </tr>
+      `;
+
+      document.getElementById("studentBody").innerHTML = filtered.length
+        ? filtered.map(r => `
+            <tr>
+              <td>
+                <button type="button" class="btn-sm" onclick="openStudentModal(${r.rowIndex})">Edit</button>
+                <button type="button" class="btn-sm btn-danger" onclick="deleteStudent(${r.rowIndex})">Delete</button>
+              </td>
+              ${studentHeaders.map((_, i) => `<td>${r.cells[i] || ""}</td>`).join("")}
+            </tr>
+          `).join("")
+        : `<tr><td colspan="${studentHeaders.length + 1}" style="color:#94a3b8;">No matching students found.</td></tr>`;
+    }
+
+    function openStudentModal(rowIndex) {
+      editingRowIndex = rowIndex;
+      document.getElementById("modalError").textContent = "";
+      document.getElementById("modalTitle").textContent = rowIndex ? `Edit Student (Row ${rowIndex})` : "Add New Student";
+
+      const existing = rowIndex ? allStudents.find(r => r.rowIndex === rowIndex) : null;
+      const cells = existing ? existing.cells : [];
+
+      document.getElementById("modalFields").innerHTML = studentHeaders.map((header, idx) => `
+        <div class="field-group">
+          <label>${header}</label>
+          <input type="text" id="field_${idx}" value="${String(cells[idx] || "").replace(/"/g, "&quot;")}" />
+        </div>
+      `).join("");
+
+      document.getElementById("studentModal").classList.remove("hidden");
+    }
+
+    function closeStudentModal() {
+      document.getElementById("studentModal").classList.add("hidden");
+    }
+
+    async function saveStudent() {
+      const btn = document.getElementById("saveStudentBtn");
+      const errEl = document.getElementById("modalError");
+      btn.disabled = true;
+      errEl.textContent = "";
+
+      const cells = studentHeaders.map((_, idx) => document.getElementById(`field_${idx}`).value.trim());
+
+      try {
+        await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({
+            action: "saveStudent",
+            token: savedToken,
+            rowIndex: editingRowIndex,
+            cells: cells
+          })
+        });
+
+        closeStudentModal();
+        document.getElementById("rosterStatus").textContent = "Saved! Refreshing roster...";
+        setTimeout(loadStudents, 1000);
+      } catch (err) {
+        errEl.textContent = "Save failed: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteStudent(rowIndex) {
+      const student = allStudents.find(r => r.rowIndex === rowIndex);
+      const label = student ? student.cells.slice(0, 2).join(" - ") : `Row ${rowIndex}`;
+      if (!confirm(`Delete ${label} from the Students sheet?`)) return;
+
+      document.getElementById("rosterStatus").textContent = "Deleting row...";
+      try {
+        await fetch(APPS_SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain" },
+          body: JSON.stringify({
+            action: "deleteStudent",
+            token: savedToken,
+            rowIndex: rowIndex
+          })
+        });
+        setTimeout(loadStudents, 1000);
+      } catch (err) {
+        document.getElementById("rosterStatus").textContent = "Delete failed: " + err.message;
       }
     }
   </script>
