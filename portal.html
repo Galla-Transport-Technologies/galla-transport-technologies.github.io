@@ -31,7 +31,7 @@
     <div id="authCard" class="card">
       <p>Enter your District Access Code to view ridership and fleet status.</p>
       <input type="password" id="tokenInput" placeholder="District Access Code" />
-      <button onclick="unlockPortal()">Unlock Portal</button>
+      <button type="button" onclick="unlockPortal()">Unlock Portal</button>
       <div id="authError" class="error"></div>
     </div>
 
@@ -42,7 +42,7 @@
           <label for="datePicker" style="color: #94a3b8; margin-right: 0.5rem;">Viewing Date:</label>
           <input type="date" id="datePicker" onchange="loadDashboard()" />
         </div>
-        <button onclick="loadDashboard()">Refresh Data</button>
+        <button type="button" onclick="loadDashboard()">Refresh Data</button>
       </div>
 
       <div class="grid">
@@ -83,10 +83,9 @@
   </div>
 
   <script>
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLI2AkaVKI7zCwSPM_ltJwiIVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
     let savedToken = "";
 
-    // Default date picker to today's local YYYY-MM-DD
     const todayLocal = new Date().toLocaleDateString("en-CA");
     document.getElementById("datePicker").value = todayLocal;
 
@@ -98,7 +97,7 @@
     async function loadDashboard() {
       const errEl = document.getElementById("authError");
       const selectedDate = document.getElementById("datePicker").value;
-      errEl.textContent = "";
+      errEl.textContent = "Loading...";
 
       if (!savedToken) {
         errEl.textContent = "Please enter an access code.";
@@ -110,12 +109,12 @@
         const res = await fetch(url);
         const data = await res.json();
 
-if (data.error) {
-  errEl.textContent = data.error;
-  return;
-}
+        if (data.error) {
+          errEl.textContent = data.error;
+          return;
         }
 
+        errEl.textContent = "";
         document.getElementById("authCard").classList.add("hidden");
         document.getElementById("dashboard").classList.remove("hidden");
 
@@ -147,7 +146,7 @@ if (data.error) {
             `).join("")
           : `<tr><td colspan="5" style="color:#94a3b8;">No student scans found for ${data.date}.</td></tr>`;
       } catch (err) {
-        errEl.textContent = "Could not reach backend. Verify Apps Script deployment.";
+        errEl.textContent = "Error: " + err.message;
       }
     }
   </script>
