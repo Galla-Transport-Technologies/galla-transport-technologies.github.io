@@ -15,10 +15,12 @@
     input { background: #0f172a; color: #fff; }
     input[type="password"] { width: 240px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
-    button:hover { background: #1d4ed8; }
+    button:hover:not(:disabled) { background: #1d4ed8; }
+    button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
     th, td { text-align: left; padding: 0.75rem; border-bottom: 1px solid #334155; }
     th { color: #94a3b8; font-size: 0.85rem; text-transform: uppercase; }
+    .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .hidden { display: none; }
     .error { color: #f87171; margin-top: 0.5rem; }
   </style>
@@ -71,20 +73,36 @@
       </div>
 
       <div class="card">
-        <h2>Student Scans</h2>
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+          <h2 style="margin: 0;">Student Scans</h2>
+          <input type="text" id="scanSearch" placeholder="Filter by student, route, or bus..." oninput="resetAndRender()" style="width: 280px;" />
+        </div>
+
         <table>
           <thead>
-            <tr><th>Time</th><th>Student</th><th>Route</th><th>Status</th><th>Bus</th></tr>
+            <tr><th>Time</th><th>Student</th><th>Route</th><th>Period</th><th>Bus</th></tr>
           </thead>
           <tbody id="scanTable"></tbody>
         </table>
+
+        <div class="pagination">
+          <button type="button" id="prevBtn" onclick="changePage(-1)">← Previous 50</button>
+          <span id="pageInfo" style="color: #94a3b8; font-size: 0.95rem;">Showing 0–0 of 0</span>
+          <button type="button" id="nextBtn" onclick="changePage(1)">Next 50 →</button>
+        </div>
       </div>
     </div>
   </div>
 
   <script>
+    // Replace with your exact Web App URL copied from Apps Script
     const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+    const PAGE_SIZE = 50;
+
     let savedToken = "";
+    let allScans = [];
+    let currentPage = 1;
+    let currentDateLabel = "";
 
     const todayLocal = new Date().toLocaleDateString("en-CA");
     document.getElementById("datePicker").value = todayLocal;
@@ -92,6 +110,56 @@
     function unlockPortal() {
       savedToken = document.getElementById("tokenInput").value.trim();
       loadDashboard();
+    }
+
+    function resetAndRender() {
+      currentPage = 1;
+      renderScans();
+    }
+
+    function changePage(delta) {
+      currentPage += delta;
+      renderScans();
+    }
+
+    function renderScans() {
+      const q = (document.getElementById("scanSearch").value || "").toLowerCase().trim();
+      const filtered = q
+        ? allScans.filter(s =>
+            String(s.student || "").toLowerCase().includes(q) ||
+            String(s.route || "").toLowerCase().includes(q) ||
+            String(s.bus || "").toLowerCase().includes(q) ||
+            String(s.period || "").toLowerCase().includes(q)
+          )
+        : allScans;
+
+      const total = filtered.length;
+      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+      if (currentPage > totalPages) currentPage = totalPages;
+      if (currentPage < 1) currentPage = 1;
+
+      const startIdx = (currentPage - 1) * PAGE_SIZE;
+      const endIdx = Math.min(startIdx + PAGE_SIZE, total);
+      const pageRows = filtered.slice(startIdx, endIdx);
+
+      document.getElementById("pageInfo").textContent = total
+        ? `Showing ${startIdx + 1}–${endIdx} of ${total} (Page ${currentPage} of ${totalPages})`
+        : "Showing 0 of 0";
+
+      document.getElementById("prevBtn").disabled = currentPage <= 1;
+      document.getElementById("nextBtn").disabled = currentPage >= totalPages;
+
+      document.getElementById("scanTable").innerHTML = pageRows.length
+        ? pageRows.map(s => `
+            <tr>
+              <td>${new Date(s.time).toLocaleTimeString()}</td>
+              <td>${s.student || "-"}</td>
+              <td>${s.route || "-"}</td>
+              <td>${s.period || "-"}</td>
+              <td>${s.bus || "-"}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" style="color:#94a3b8;">No matching student scans found for ${currentDateLabel}.</td></tr>`;
     }
 
     async function loadDashboard() {
@@ -134,17 +202,10 @@
             `).join("")
           : `<tr><td colspan="4" style="color:#94a3b8;">No bus activity recorded for ${data.date}.</td></tr>`;
 
-        document.getElementById("scanTable").innerHTML = data.recentScans.length
-          ? data.recentScans.map(s => `
-              <tr>
-                <td>${new Date(s.time).toLocaleTimeString()}</td>
-                <td>${s.student || "-"}</td>
-                <td>${s.route || "-"}</td>
-                <td>${s.Status || "-"}</td>
-                <td>${s.bus || "-"}</td>
-              </tr>
-            `).join("")
-          : `<tr><td colspan="5" style="color:#94a3b8;">No student scans found for ${data.date}.</td></tr>`;
+        allScans = data.recentScans || [];
+        currentDateLabel = data.date;
+        currentPage = 1;
+        renderScans();
       } catch (err) {
         errEl.textContent = "Error: " + err.message;
       }
