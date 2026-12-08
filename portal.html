@@ -564,14 +564,14 @@
       const isPm = period === "PM";
 
       // Col C (2)=AM Bus, Col D (3)=PM Bus, Col G (6)=AM Stop, Col H (7)=PM Stop,
-      // Col I (8)=AM Stop Order, Col J (9)=PM Stop Order, Col L (11)=GPS
+      
       const stops = allStudents
         .filter(r => {
           const rawBus = String(isPm ? r.cells[3] : r.cells[2] || "").replace(/^bus\s*/i, "").trim();
           return selectedBus && rawBus === selectedBus;
         })
         .map(r => {
-          const gpsStr = String(r.cells[11] || "").trim();
+          const gpsStr = String((isPm ? r.cells[12] : r.cells[11]) || "").trim();
           const parts = gpsStr.split(",").map(Number);
           const hasCoords = parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1]);
           const orderRaw = String(isPm ? r.cells[9] : r.cells[8] || "").trim();
