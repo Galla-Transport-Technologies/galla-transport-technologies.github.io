@@ -8,10 +8,12 @@
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }
     .container { max-width: 1000px; margin: 0 auto; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
     .stat { font-size: 2rem; font-weight: 700; color: #38bdf8; }
     input, button { padding: 0.65rem 1rem; border-radius: 6px; border: 1px solid #475569; font-size: 1rem; }
-    input { background: #0f172a; color: #fff; width: 240px; }
+    input { background: #0f172a; color: #fff; }
+    input[type="password"] { width: 240px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:hover { background: #1d4ed8; }
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
@@ -27,17 +29,25 @@
 
     <!-- Auth Box -->
     <div id="authCard" class="card">
-      <p>Enter your District Access Code to view live ridership and fleet status.</p>
+      <p>Enter your District Access Code to view ridership and fleet status.</p>
       <input type="password" id="tokenInput" placeholder="District Access Code" />
-      <button onclick="loadDashboard()">Unlock Portal</button>
+      <button onclick="unlockPortal()">Unlock Portal</button>
       <div id="authError" class="error"></div>
     </div>
 
     <!-- Dashboard Content -->
     <div id="dashboard" class="hidden">
+      <div class="toolbar card" style="margin-bottom: 1.5rem;">
+        <div>
+          <label for="datePicker" style="color: #94a3b8; margin-right: 0.5rem;">Viewing Date:</label>
+          <input type="date" id="datePicker" onchange="loadDashboard()" />
+        </div>
+        <button onclick="loadDashboard()">Refresh Data</button>
+      </div>
+
       <div class="grid">
         <div class="card">
-          <div>Today's Total Scans</div>
+          <div id="scansLabel">Total Scans</div>
           <div class="stat" id="totalScans">0</div>
         </div>
         <div class="card">
@@ -61,7 +71,7 @@
       </div>
 
       <div class="card">
-        <h2>Recent Student Scans</h2>
+        <h2>Student Scans</h2>
         <table>
           <thead>
             <tr><th>Time</th><th>Student</th><th>Route</th><th>Period</th><th>Bus</th></tr>
@@ -73,20 +83,31 @@
   </div>
 
   <script>
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLI2AkaVKI7zCwSPM_ItJwiIVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+    let savedToken = "";
+
+    // Default date picker to today's local YYYY-MM-DD
+    const todayLocal = new Date().toLocaleDateString("en-CA");
+    document.getElementById("datePicker").value = todayLocal;
+
+    function unlockPortal() {
+      savedToken = document.getElementById("tokenInput").value.trim();
+      loadDashboard();
+    }
 
     async function loadDashboard() {
-      const token = document.getElementById("tokenInput").value.trim();
       const errEl = document.getElementById("authError");
+      const selectedDate = document.getElementById("datePicker").value;
       errEl.textContent = "";
 
-      if (!token) {
+      if (!savedToken) {
         errEl.textContent = "Please enter an access code.";
         return;
       }
 
       try {
-        const res = await fetch(`${APPS_SCRIPT_URL}?action=dashboard&token=${encodeURIComponent(token)}`);
+        const url = `${APPS_SCRIPT_URL}?action=dashboard&token=${encodeURIComponent(savedToken)}&date=${encodeURIComponent(selectedDate)}`;
+        const res = await fetch(url);
         const data = await res.json();
 
         if (data.error) {
@@ -97,28 +118,33 @@
         document.getElementById("authCard").classList.add("hidden");
         document.getElementById("dashboard").classList.remove("hidden");
 
+        document.getElementById("scansLabel").textContent = `Total Scans (${data.date})`;
         document.getElementById("totalScans").textContent = data.totalScansToday;
         document.getElementById("activeBuses").textContent = data.busSummaries.length;
         document.getElementById("lastSync").textContent = new Date().toLocaleTimeString();
 
-        document.getElementById("busTable").innerHTML = data.busSummaries.map(b => `
-          <tr>
-            <td>${b.bus || "-"}</td>
-            <td>${b.device || "-"}</td>
-            <td>${b.uniqueScans || 0}</td>
-            <td>${b.lastActive || "-"}</td>
-          </tr>
-        `).join("");
+        document.getElementById("busTable").innerHTML = data.busSummaries.length
+          ? data.busSummaries.map(b => `
+              <tr>
+                <td>${b.bus || "-"}</td>
+                <td>${b.device || "-"}</td>
+                <td>${b.uniqueScans || 0}</td>
+                <td>${b.lastActive || "-"}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="4" style="color:#94a3b8;">No bus activity recorded for ${data.date}.</td></tr>`;
 
-        document.getElementById("scanTable").innerHTML = data.recentScans.map(s => `
-          <tr>
-            <td>${new Date(s.time).toLocaleTimeString()}</td>
-            <td>${s.student || "-"}</td>
-            <td>${s.route || "-"}</td>
-            <td>${s.period || "-"}</td>
-            <td>${s.bus || "-"}</td>
-          </tr>
-        `).join("");
+        document.getElementById("scanTable").innerHTML = data.recentScans.length
+          ? data.recentScans.map(s => `
+              <tr>
+                <td>${new Date(s.time).toLocaleTimeString()}</td>
+                <td>${s.student || "-"}</td>
+                <td>${s.route || "-"}</td>
+                <td>${s.period || "-"}</td>
+                <td>${s.bus || "-"}</td>
+              </tr>
+            `).join("")
+          : `<tr><td colspan="5" style="color:#94a3b8;">No student scans found for ${data.date}.</td></tr>`;
       } catch (err) {
         errEl.textContent = "Could not reach backend. Verify Apps Script deployment.";
       }
@@ -126,4 +152,3 @@
   </script>
 </body>
 </html>
-https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec
