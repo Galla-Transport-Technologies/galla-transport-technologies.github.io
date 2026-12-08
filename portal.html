@@ -29,6 +29,12 @@
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
     th, td { text-align: left; padding: 0.7rem; border-bottom: 1px solid #334155; white-space: nowrap; }
     th { color: #94a3b8; font-size: 0.82rem; text-transform: uppercase; }
+    /* Clickable Bus Rows */
+    tr.bus-row { cursor: pointer; transition: background 0.15s; }
+    tr.bus-row:hover { background: #273549; }
+    tr.bus-row.selected-bus { background: #1e3a8a; border-left: 4px solid #38bdf8; }
+    .filter-pill { display: inline-flex; align-items: center; gap: 0.5rem; background: #1e3a8a; border: 1px solid #38bdf8; color: #e0f2fe; padding: 0.3rem 0.75rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+    .filter-pill button { background: transparent; color: #38bdf8; padding: 0 0.25rem; font-size: 1rem; line-height: 1; }
     .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .hidden { display: none !important; }
     .error { color: #f87171; margin-top: 0.5rem; }
@@ -85,7 +91,10 @@
         </div>
 
         <div class="card">
-          <h2>Fleet & Bus Counts</h2>
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem;">
+            <h2 style="margin: 0;">Fleet & Bus Counts</h2>
+            <span style="color: #94a3b8; font-size: 0.85rem;">Click a bus row to filter scans below</span>
+          </div>
           <div class="table-wrap">
             <table>
               <thead>
@@ -96,9 +105,15 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card" id="scansCard">
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
-            <h2 style="margin: 0;">Student Scans</h2>
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+              <h2 style="margin: 0;">Student Scans</h2>
+              <span id="busFilterBadge" class="filter-pill hidden">
+                <span id="busFilterText"></span>
+                <button type="button" title="Clear bus filter" onclick="selectBus(null)">✕</button>
+              </span>
+            </div>
             <input type="text" id="scanSearch" placeholder="Filter by student, route, or bus..." oninput="resetScanPage()" style="width: 280px;" />
           </div>
           <div class="table-wrap">
@@ -159,12 +174,13 @@
   </div>
 
   <script>
-    // Replace with your exact Web App URL copied from Apps Script
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLI2AkaVKI7zCwSPM_ltJwiIVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
     const PAGE_SIZE = 50;
 
     let savedToken = "";
     let allScans = [];
+    let busSummariesList = [];
+    let selectedBusDevice = null;
     let currentPage = 1;
     let currentDateLabel = "";
 
@@ -191,20 +207,66 @@
       }
     }
 
+    /* --- FLEET & BUS FILTERING --- */
+    function selectBus(device) {
+      // Toggle off if clicking the already-selected bus
+      if (device && selectedBusDevice === device) {
+        selectedBusDevice = null;
+      } else {
+        selectedBusDevice = device;
+      }
+
+      currentPage = 1;
+      renderBusTable();
+      renderScans();
+
+      if (selectedBusDevice) {
+        document.getElementById("scansCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }
+
+    function renderBusTable() {
+      document.getElementById("busTable").innerHTML = busSummariesList.length
+        ? busSummariesList.map(b => {
+            const dev = String(b.device || "-");
+            const isSelected = selectedBusDevice === dev;
+            const safeDev = dev.replace(/'/g, "\\'");
+            return `
+              <tr class="bus-row ${isSelected ? "selected-bus" : ""}" onclick="selectBus('${safeDev}')">
+                <td>${b.bus || "-"}</td>
+                <td><strong>${dev}</strong></td>
+                <td>${b.uniqueScans || 0}</td>
+                <td>${b.lastActive || "-"}</td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="4" style="color:#94a3b8;">No bus activity recorded for ${currentDateLabel}.</td></tr>`;
+    }
+
     /* --- DAILY LOGS --- */
     function resetScanPage() { currentPage = 1; renderScans(); }
     function changeScanPage(delta) { currentPage += delta; renderScans(); }
 
     function renderScans() {
+      const badge = document.getElementById("busFilterBadge");
+      if (selectedBusDevice) {
+        document.getElementById("busFilterText").textContent = `Bus: ${selectedBusDevice}`;
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+
       const q = (document.getElementById("scanSearch").value || "").toLowerCase().trim();
-      const filtered = q
-        ? allScans.filter(s =>
-            String(s.student || "").toLowerCase().includes(q) ||
-            String(s.route || "").toLowerCase().includes(q) ||
-            String(s.bus || "").toLowerCase().includes(q) ||
-            String(s.period || "").toLowerCase().includes(q)
-          )
-        : allScans;
+      const filtered = allScans.filter(s => {
+        if (selectedBusDevice && String(s.bus || "-") !== selectedBusDevice) return false;
+        if (!q) return true;
+        return (
+          String(s.student || "").toLowerCase().includes(q) ||
+          String(s.route || "").toLowerCase().includes(q) ||
+          String(s.bus || "").toLowerCase().includes(q) ||
+          String(s.period || "").toLowerCase().includes(q)
+        );
+      });
 
       const total = filtered.length;
       const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -263,20 +325,13 @@
         document.getElementById("activeBuses").textContent = data.busSummaries.length;
         document.getElementById("lastSync").textContent = new Date().toLocaleTimeString();
 
-        document.getElementById("busTable").innerHTML = data.busSummaries.length
-          ? data.busSummaries.map(b => `
-              <tr>
-                <td>${b.bus || "-"}</td>
-                <td>${b.device || "-"}</td>
-                <td>${b.uniqueScans || 0}</td>
-                <td>${b.lastActive || "-"}</td>
-              </tr>
-            `).join("")
-          : `<tr><td colspan="4" style="color:#94a3b8;">No bus activity recorded for ${data.date}.</td></tr>`;
-
+        busSummariesList = data.busSummaries || [];
         allScans = data.recentScans || [];
         currentDateLabel = data.date;
+        selectedBusDevice = null;
         currentPage = 1;
+
+        renderBusTable();
         renderScans();
       } catch (err) {
         errEl.textContent = "Error: " + err.message;
