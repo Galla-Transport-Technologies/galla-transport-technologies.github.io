@@ -1,1 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>District Operations Portal | Galla Transport Technologies</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+    .stat { font-size: 2rem; font-weight: 700; color: #38bdf8; }
+    input, button { padding: 0.65rem 1rem; border-radius: 6px; border: 1px solid #475569; font-size: 1rem; }
+    input { background: #0f172a; color: #fff; width: 240px; }
+    button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
+    th, td { text-align: left; padding: 0.75rem; border-bottom: 1px solid #334155; }
+    th { color: #94a3b8; font-size: 0.85rem; text-transform: uppercase; }
+    .hidden { display: none; }
+    .error { color: #f87171; margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Tiger Transport — District Operations Portal</h1>
 
+    <!-- Auth Box -->
+    <div id="authCard" class="card">
+      <p>Enter your District Access Code to view live ridership and fleet status.</p>
+      <input type="password" id="tokenInput" placeholder="District Access Code" />
+      <button onclick="loadDashboard()">Unlock Portal</button>
+      <div id="authError" class="error"></div>
+    </div>
+
+    <!-- Dashboard Content -->
+    <div id="dashboard" class="hidden">
+      <div class="grid">
+        <div class="card">
+          <div>Today's Total Scans</div>
+          <div class="stat" id="totalScans">0</div>
+        </div>
+        <div class="card">
+          <div>Active Buses</div>
+          <div class="stat" id="activeBuses">0</div>
+        </div>
+        <div class="card">
+          <div>Last Sync</div>
+          <div class="stat" id="lastSync" style="font-size: 1.25rem; margin-top: 0.5rem;">--</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Fleet & Bus Counts</h2>
+        <table>
+          <thead>
+            <tr><th>Bus</th><th>Tablet / Device</th><th>Unique Scans</th><th>Last Active</th></tr>
+          </thead>
+          <tbody id="busTable"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>Recent Student Scans</h2>
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Student</th><th>Route</th><th>Period</th><th>Bus</th></tr>
+          </thead>
+          <tbody id="scanTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+
+    async function loadDashboard() {
+      const token = document.getElementById("tokenInput").value.trim();
+      const errEl = document.getElementById("authError");
+      errEl.textContent = "";
+
+      if (!token) {
+        errEl.textContent = "Please enter an access code.";
+        return;
+      }
+
+      try {
+        const res = await fetch(`${APPS_SCRIPT_URL}?action=dashboard&token=${encodeURIComponent(token)}`);
+        const data = await res.json();
+
+        if (data.error) {
+          errEl.textContent = "Invalid access code.";
+          return;
+        }
+
+        document.getElementById("authCard").classList.add("hidden");
+        document.getElementById("dashboard").classList.remove("hidden");
+
+        document.getElementById("totalScans").textContent = data.totalScansToday;
+        document.getElementById("activeBuses").textContent = data.busSummaries.length;
+        document.getElementById("lastSync").textContent = new Date().toLocaleTimeString();
+
+        document.getElementById("busTable").innerHTML = data.busSummaries.map(b => `
+          <tr>
+            <td>${b.bus || "-"}</td>
+            <td>${b.device || "-"}</td>
+            <td>${b.uniqueScans || 0}</td>
+            <td>${b.lastActive || "-"}</td>
+          </tr>
+        `).join("");
+
+        document.getElementById("scanTable").innerHTML = data.recentScans.map(s => `
+          <tr>
+            <td>${new Date(s.time).toLocaleTimeString()}</td>
+            <td>${s.student || "-"}</td>
+            <td>${s.route || "-"}</td>
+            <td>${s.period || "-"}</td>
+            <td>${s.bus || "-"}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        errEl.textContent = "Could not reach backend. Verify Apps Script deployment.";
+      }
+    }
+  </script>
+</body>
+</html>
+https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec
