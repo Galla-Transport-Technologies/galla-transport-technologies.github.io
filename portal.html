@@ -4,18 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>District Operations Portal | Galla Transport Technologies</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }
     .container { max-width: 1100px; margin: 0 auto; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
-    .tabs { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; }
+    .tabs { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
     .tab-btn { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; padding: 0.7rem 1.25rem; border-radius: 8px; cursor: pointer; font-weight: 600; }
     .tab-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
     .stat { font-size: 2rem; font-weight: 700; color: #38bdf8; }
-    input, button { padding: 0.6rem 0.9rem; border-radius: 6px; border: 1px solid #475569; font-size: 0.95rem; }
-    input { background: #0f172a; color: #fff; }
+    input, select, button { padding: 0.6rem 0.9rem; border-radius: 6px; border: 1px solid #475569; font-size: 0.95rem; }
+    input, select { background: #0f172a; color: #fff; }
     input[type="password"] { width: 240px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:hover:not(:disabled) { background: #1d4ed8; }
@@ -29,7 +31,6 @@
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
     th, td { text-align: left; padding: 0.7rem; border-bottom: 1px solid #334155; white-space: nowrap; }
     th { color: #94a3b8; font-size: 0.82rem; text-transform: uppercase; }
-    /* Clickable Bus Rows */
     tr.bus-row { cursor: pointer; transition: background 0.15s; }
     tr.bus-row:hover { background: #273549; }
     tr.bus-row.selected-bus { background: #1e3a8a; border-left: 4px solid #38bdf8; }
@@ -38,6 +39,9 @@
     .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .hidden { display: none !important; }
     .error { color: #f87171; margin-top: 0.5rem; }
+    /* Map & Stop Pins */
+    #routeMap { height: 520px; width: 100%; border-radius: 8px; border: 1px solid #334155; margin-top: 1rem; z-index: 1; }
+    .stop-pin { background: #2563eb; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.55); }
     /* Modal */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
     .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
@@ -52,7 +56,7 @@
 
     <!-- Auth Box -->
     <div id="authCard" class="card">
-      <p>Enter your District Access Code to manage ridership and student rosters.</p>
+      <p>Enter your District Access Code to manage ridership, rosters, and bus routes.</p>
       <input type="password" id="tokenInput" placeholder="District Access Code" />
       <button type="button" onclick="unlockPortal()">Unlock Portal</button>
       <div id="authError" class="error"></div>
@@ -63,6 +67,7 @@
       <div class="tabs">
         <button type="button" id="tabLogsBtn" class="tab-btn active" onclick="switchTab('logs')">Daily Logs & Fleet</button>
         <button type="button" id="tabStudentsBtn" class="tab-btn" onclick="switchTab('students')">Student Roster (Edit)</button>
+        <button type="button" id="tabMapBtn" class="tab-btn" onclick="switchTab('map')">Routing Map</button>
       </div>
 
       <!-- TAB 1: DAILY LOGS -->
@@ -157,6 +162,28 @@
           </div>
         </div>
       </div>
+
+      <!-- TAB 3: ROUTING MAP (OpenStreetMap + OSRM Road Routing) -->
+      <div id="mapSection" class="hidden">
+        <div class="card">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+            <div>
+              <h2 style="margin: 0;">Bus Route & Stop Map</h2>
+              <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Select a bus and period to plot ordered stops along Macon roads.</p>
+            </div>
+            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
+              <select id="mapBusSelect" onchange="renderRouteMap()">
+                <option value="">Select Bus...</option>
+              </select>
+              <select id="mapPeriodSelect" onchange="renderRouteMap()">
+                <option value="AM">AM Route</option>
+                <option value="PM">PM Route</option>
+              </select>
+            </div>
+          </div>
+          <div id="routeMap"></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -174,7 +201,8 @@
   </div>
 
   <script>
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
+    // Replace with your exact Web App URL copied from Apps Script
+    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLI2AkaVKI7zCwSPM_ltJwiIVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
     const PAGE_SIZE = 50;
 
     let savedToken = "";
@@ -188,6 +216,9 @@
     let allStudents = [];
     let editingRowIndex = null;
 
+    let routeMapInstance = null;
+    let routeLayerGroup = null;
+
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
     function unlockPortal() {
@@ -196,30 +227,33 @@
     }
 
     function switchTab(tab) {
-      const isLogs = tab === "logs";
-      document.getElementById("logsSection").classList.toggle("hidden", !isLogs);
-      document.getElementById("studentsSection").classList.toggle("hidden", isLogs);
-      document.getElementById("tabLogsBtn").classList.toggle("active", isLogs);
-      document.getElementById("tabStudentsBtn").classList.toggle("active", !isLogs);
+      document.getElementById("logsSection").classList.toggle("hidden", tab !== "logs");
+      document.getElementById("studentsSection").classList.toggle("hidden", tab !== "students");
+      document.getElementById("mapSection").classList.toggle("hidden", tab !== "map");
 
-      if (!isLogs && allStudents.length === 0) {
-        loadStudents();
+      document.getElementById("tabLogsBtn").classList.toggle("active", tab === "logs");
+      document.getElementById("tabStudentsBtn").classList.toggle("active", tab === "students");
+      document.getElementById("tabMapBtn").classList.toggle("active", tab === "map");
+
+      if ((tab === "students" || tab === "map") && allStudents.length === 0) {
+        loadStudents().then(() => {
+          if (tab === "map") initOrRenderMap();
+        });
+      } else if (tab === "map") {
+        initOrRenderMap();
       }
     }
 
     /* --- FLEET & BUS FILTERING --- */
     function selectBus(device) {
-      // Toggle off if clicking the already-selected bus
       if (device && selectedBusDevice === device) {
         selectedBusDevice = null;
       } else {
         selectedBusDevice = device;
       }
-
       currentPage = 1;
       renderBusTable();
       renderScans();
-
       if (selectedBusDevice) {
         document.getElementById("scansCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
@@ -464,6 +498,122 @@
       } catch (err) {
         document.getElementById("rosterStatus").textContent = "Delete failed: " + err.message;
       }
+    }
+
+    /* --- ROUTING MAP (OpenStreetMap + OSRM Road Routing) --- */
+    function initOrRenderMap() {
+      const busSelect = document.getElementById("mapBusSelect");
+      const currentVal = busSelect.value;
+      const buses = new Set();
+
+      allStudents.forEach(r => {
+        // Col C (index 2) = Assigned AM Bus, Col D (index 3) = Assigned PM Bus
+        [r.cells[2], r.cells[3]].forEach(b => {
+          const clean = String(b || "").replace(/^bus\s*/i, "").trim();
+          if (clean) buses.add(clean);
+        });
+      });
+
+      const sortedBuses = Array.from(buses).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+      busSelect.innerHTML = sortedBuses.map(b => `<option value="${b}">Bus ${b}</option>`).join("");
+      if (currentVal && buses.has(currentVal)) busSelect.value = currentVal;
+
+      if (!routeMapInstance) {
+        // Centered on Macon, Missouri (63552)
+        routeMapInstance = L.map("routeMap").setView([39.7422, -92.4727], 12);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(routeMapInstance);
+        routeLayerGroup = L.layerGroup().addTo(routeMapInstance);
+      }
+
+      setTimeout(() => {
+        routeMapInstance.invalidateSize();
+        renderRouteMap();
+      }, 100);
+    }
+
+    async function drawRoadRoute(stopsWithCoords) {
+      if (stopsWithCoords.length < 2) return;
+
+      const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const json = await res.json();
+
+        if (json.code === "Ok" && json.routes && json.routes[0]) {
+          const roadLatLngs = json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+          L.polyline(roadLatLngs, { color: "#38bdf8", weight: 4, opacity: 0.9 }).addTo(routeLayerGroup);
+          return;
+        }
+      } catch (err) {
+        console.warn("OSRM fallback to direct segments:", err);
+      }
+
+      const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
+      L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 3, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
+    }
+
+    async function renderRouteMap() {
+      if (!routeMapInstance || !routeLayerGroup) return;
+      routeLayerGroup.clearLayers();
+
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const isPm = period === "PM";
+
+      // Col C (2)=AM Bus, Col D (3)=PM Bus, Col G (6)=AM Stop, Col H (7)=PM Stop,
+      // Col I (8)=AM Stop Order, Col J (9)=PM Stop Order, Col L (11)=GPS
+      const stops = allStudents
+        .filter(r => {
+          const rawBus = String(isPm ? r.cells[3] : r.cells[2] || "").replace(/^bus\s*/i, "").trim();
+          return selectedBus && rawBus === selectedBus;
+        })
+        .map(r => {
+          const gpsStr = String(r.cells[11] || "").trim();
+          const parts = gpsStr.split(",").map(Number);
+          const hasCoords = parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1]);
+          const orderRaw = String(isPm ? r.cells[9] : r.cells[8] || "").trim();
+          const orderNum = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Number(orderRaw) : 999;
+
+          return {
+            name: r.cells[1] || r.cells[0] || "Student",
+            address: (isPm ? r.cells[7] : r.cells[6]) || "No address listed",
+            order: orderNum,
+            orderLabel: orderRaw || "?",
+            lat: hasCoords ? parts[0] : null,
+            lng: hasCoords ? parts[1] : null
+          };
+        })
+        .sort((a, b) => a.order - b.order);
+
+      const mappedStops = stops.filter(s => s.lat !== null && s.lng !== null);
+      document.getElementById("mapSummary").textContent =
+        `Bus ${selectedBus} (${period}): ${mappedStops.length} of ${stops.length} riders plotted with GPS coordinates.`;
+
+      const latLngs = [];
+      mappedStops.forEach(stop => {
+        const pos = [stop.lat, stop.lng];
+        latLngs.push(pos);
+
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="stop-pin">${stop.orderLabel}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+
+        L.marker(pos, { icon })
+          .bindPopup(`<strong>Stop ${stop.orderLabel}: ${stop.name}</strong><br>${stop.address}`)
+          .addTo(routeLayerGroup);
+      });
+
+      if (latLngs.length > 0) {
+        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
+      }
+
+      await drawRoadRoute(mappedStops);
     }
   </script>
 </body>
