@@ -110,9 +110,10 @@
         const res = await fetch(url);
         const data = await res.json();
 
-        if (data.error) {
-          errEl.textContent = "Invalid access code.";
-          return;
+if (data.error) {
+  errEl.textContent = data.error;
+  return;
+}
         }
 
         document.getElementById("authCard").classList.add("hidden");
