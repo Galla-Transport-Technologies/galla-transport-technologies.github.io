@@ -39,6 +39,9 @@ title: Galla Transport Technologies LLC
   <p style="margin-bottom: 0; color: #374151; line-height: 1.6;">
     Developed through hands-on work with daily bus routes and district transportation staff, <strong>Tiger Transport</strong> pairs fast Android tablet scanning with offline-resilient route tracking and direct, responsive support from the founder who built it.
   </p>
+  <p style="margin-top: 12px; margin-bottom: 0;">
+    <a href="about" style="color: #8B0000; font-weight: 600; text-decoration: none;">Learn more about our story &amp; approach &rarr;</a>
+  </p>
 </div>
 ---
 
