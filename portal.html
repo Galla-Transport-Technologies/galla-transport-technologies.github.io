@@ -6,6 +6,7 @@
   <title>District Operations Portal | Galla Transport Technologies</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }
     .container { max-width: 1100px; margin: 0 auto; }
@@ -18,7 +19,6 @@
     .stat { font-size: 2rem; font-weight: 700; color: #38bdf8; }
     input, select, button { padding: 0.6rem 0.9rem; border-radius: 6px; border: 1px solid #475569; font-size: 0.95rem; }
     input, select { background: #0f172a; color: #fff; }
-    input[type="password"] { width: 240px; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:hover:not(:disabled) { background: #1d4ed8; }
     button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
@@ -52,13 +52,27 @@
 </head>
 <body>
   <div class="container">
-    <h1>Tiger Transport — District Operations Portal</h1>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem;">
+      <div>
+        <h1 style="margin:0;">Tiger Transport — District Operations Portal</h1>
+        <div id="districtSubtitle" style="color:#38bdf8;font-weight:600;margin-top:0.25rem;"></div>
+      </div>
+      <button type="button" id="signOutBtn" class="btn-secondary hidden" onclick="signOutPortal()">Sign Out</button>
+    </div>
 
     <!-- Auth Box -->
-    <div id="authCard" class="card">
-      <p>Enter your District Access Code to manage ridership, rosters, and bus routes.</p>
-      <input type="password" id="tokenInput" placeholder="District Access Code" />
-      <button type="button" onclick="unlockPortal()">Unlock Portal</button>
+    <div id="authCard" class="card" style="max-width: 440px; margin: 2rem auto;">
+      <h2 style="margin-top:0;">District Staff Sign In</h2>
+      <p style="color:#94a3b8;">Sign in with your district credentials to manage ridership, rosters, and bus routes.</p>
+      <div class="field-group">
+        <label for="emailInput">Email Address</label>
+        <input type="email" id="emailInput" placeholder="admin@district.org" />
+      </div>
+      <div class="field-group">
+        <label for="passwordInput">Password</label>
+        <input type="password" id="passwordInput" placeholder="••••••••" onkeydown="if(event.key==='Enter') unlockPortal()" />
+      </div>
+      <button type="button" id="signInBtn" style="width:100%;" onclick="unlockPortal()">Sign In to Portal</button>
       <div id="authError" class="error"></div>
     </div>
 
@@ -124,7 +138,7 @@
           <div class="table-wrap">
             <table>
               <thead>
-                <tr><th>Time</th><th>Student</th><th>Route</th><th>Period</th><th>Bus</th></tr>
+                <tr><th>Time</th><th>Student</th><th>Event</th><th>Period</th><th>Bus</th></tr>
               </thead>
               <tbody id="scanTable"></tbody>
             </table>
@@ -143,7 +157,7 @@
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
             <div>
               <h2 style="margin: 0;">Student Roster (<span id="studentCount">0</span>)</h2>
-              <p style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Edits save directly to the Students sheet. Drivers tap REFRESH on tablets to pull updates.</p>
+              <p style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates.</p>
             </div>
             <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
               <input type="text" id="studentSearch" placeholder="Search name, ID, or route..." oninput="renderStudents()" style="width: 240px;" />
@@ -156,7 +170,23 @@
 
           <div class="table-wrap">
             <table>
-              <thead id="studentHead"></thead>
+              <thead>
+                <tr>
+                  <th>Actions</th>
+                  <th>Student ID</th>
+                  <th>First Name</th>
+                  <th>Last Name</th>
+                  <th>Grade</th>
+                  <th>AM Bus</th>
+                  <th>AM Stop</th>
+                  <th>AM Address</th>
+                  <th>AM GPS</th>
+                  <th>PM Bus</th>
+                  <th>PM Stop</th>
+                  <th>PM Address</th>
+                  <th>PM GPS</th>
+                </tr>
+              </thead>
               <tbody id="studentBody"></tbody>
             </table>
           </div>
@@ -169,7 +199,7 @@
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
             <div>
               <h2 style="margin: 0;">Bus Route & Stop Map</h2>
-              <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Select a bus and period to plot ordered stops along Macon roads.</p>
+              <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Select a bus and period to plot ordered stops along roads.</p>
             </div>
             <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
               <select id="mapBusSelect" onchange="renderRouteMap()">
@@ -201,29 +231,84 @@
   </div>
 
   <script>
-    // Replace with your exact Web App URL copied from Apps Script
-    const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxjxwv8CLl2AkaVKI7zCwSPM_ltJwilVsZRSOMYI9nbW9qpUcq6EgLnLNXP8w-2JFEH/exec";
-    const PAGE_SIZE = 50;
+    const SUPABASE_URL = "https://iglffnvgetqqnwvavebp.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_7dfeYP9g_OgvgiU-DS8f1g_khYhuH03";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    let savedToken = "";
+    const PAGE_SIZE = 50;
+    let currentDistrict = null;
     let allScans = [];
     let busSummariesList = [];
-    let selectedBusDevice = null;
+    let selectedBusFilter = null;
     let currentPage = 1;
     let currentDateLabel = "";
 
-    let studentHeaders = [];
     let allStudents = [];
-    let editingRowIndex = null;
+    let editingStudentId = null;
 
     let routeMapInstance = null;
     let routeLayerGroup = null;
 
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
-    function unlockPortal() {
-      savedToken = document.getElementById("tokenInput").value.trim();
-      loadDashboard();
+    /* --- AUTHENTICATION --- */
+    async function checkSession() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session) {
+        document.getElementById("authCard").classList.remove("hidden");
+        document.getElementById("portalMain").classList.add("hidden");
+        document.getElementById("signOutBtn").classList.add("hidden");
+        document.getElementById("districtSubtitle").textContent = "";
+        return;
+      }
+
+      document.getElementById("authCard").classList.add("hidden");
+      document.getElementById("portalMain").classList.remove("hidden");
+      document.getElementById("signOutBtn").classList.remove("hidden");
+
+      const { data: districts, error } = await sb.from("districts").select("id, name, slug").limit(1);
+      if (error || !districts || districts.length === 0) {
+        document.getElementById("districtSubtitle").textContent = "No district linked to this account.";
+        return;
+      }
+
+      currentDistrict = districts[0];
+      document.getElementById("districtSubtitle").textContent = currentDistrict.name;
+      await loadDashboard();
+    }
+
+    async function unlockPortal() {
+      const errEl = document.getElementById("authError");
+      const btn = document.getElementById("signInBtn");
+      const email = document.getElementById("emailInput").value.trim();
+      const password = document.getElementById("passwordInput").value;
+
+      if (!email || !password) {
+        errEl.textContent = "Please enter your email and password.";
+        return;
+      }
+
+      btn.disabled = true;
+      errEl.textContent = "Signing in...";
+
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = error.message;
+        return;
+      }
+
+      errEl.textContent = "";
+      await checkSession();
+    }
+
+    async function signOutPortal() {
+      await sb.auth.signOut();
+      currentDistrict = null;
+      allStudents = [];
+      allScans = [];
+      await checkSession();
     }
 
     function switchTab(tab) {
@@ -245,16 +330,16 @@
     }
 
     /* --- FLEET & BUS FILTERING --- */
-    function selectBus(device) {
-      if (device && selectedBusDevice === device) {
-        selectedBusDevice = null;
+    function selectBus(busNum) {
+      if (busNum && selectedBusFilter === busNum) {
+        selectedBusFilter = null;
       } else {
-        selectedBusDevice = device;
+        selectedBusFilter = busNum;
       }
       currentPage = 1;
       renderBusTable();
       renderScans();
-      if (selectedBusDevice) {
+      if (selectedBusFilter) {
         document.getElementById("scansCard").scrollIntoView({ behavior: "smooth", block: "nearest" });
       }
     }
@@ -262,13 +347,13 @@
     function renderBusTable() {
       document.getElementById("busTable").innerHTML = busSummariesList.length
         ? busSummariesList.map(b => {
-            const dev = String(b.device || "-");
-            const isSelected = selectedBusDevice === dev;
-            const safeDev = dev.replace(/'/g, "\\'");
+            const busVal = String(b.bus || "-");
+            const isSelected = selectedBusFilter === busVal;
+            const safeBus = busVal.replace(/'/g, "\\'");
             return `
-              <tr class="bus-row ${isSelected ? "selected-bus" : ""}" onclick="selectBus('${safeDev}')">
-                <td>${b.bus || "-"}</td>
-                <td><strong>${dev}</strong></td>
+              <tr class="bus-row ${isSelected ? "selected-bus" : ""}" onclick="selectBus('${safeBus}')">
+                <td><strong>Bus ${busVal}</strong></td>
+                <td>${b.device || "-"}</td>
                 <td>${b.uniqueScans || 0}</td>
                 <td>${b.lastActive || "-"}</td>
               </tr>
@@ -283,8 +368,8 @@
 
     function renderScans() {
       const badge = document.getElementById("busFilterBadge");
-      if (selectedBusDevice) {
-        document.getElementById("busFilterText").textContent = `Bus: ${selectedBusDevice}`;
+      if (selectedBusFilter) {
+        document.getElementById("busFilterText").textContent = `Bus: ${selectedBusFilter}`;
         badge.classList.remove("hidden");
       } else {
         badge.classList.add("hidden");
@@ -292,11 +377,11 @@
 
       const q = (document.getElementById("scanSearch").value || "").toLowerCase().trim();
       const filtered = allScans.filter(s => {
-        if (selectedBusDevice && String(s.bus || "-") !== selectedBusDevice) return false;
+        if (selectedBusFilter && String(s.bus || "-") !== selectedBusFilter) return false;
         if (!q) return true;
         return (
           String(s.student || "").toLowerCase().includes(q) ||
-          String(s.route || "").toLowerCase().includes(q) ||
+          String(s.event || "").toLowerCase().includes(q) ||
           String(s.bus || "").toLowerCase().includes(q) ||
           String(s.period || "").toLowerCase().includes(q)
         );
@@ -322,7 +407,7 @@
             <tr>
               <td>${new Date(s.time).toLocaleTimeString()}</td>
               <td>${s.student || "-"}</td>
-              <td>${s.route || "-"}</td>
+              <td>${s.event || "-"}</td>
               <td>${s.period || "-"}</td>
               <td>${s.bus || "-"}</td>
             </tr>
@@ -331,290 +416,111 @@
     }
 
     async function loadDashboard() {
-      const errEl = document.getElementById("authError");
       const selectedDate = document.getElementById("datePicker").value;
-      errEl.textContent = "Loading...";
+      const startOfDay = new Date(`${selectedDate}T00:00:00`).toISOString();
+      const endOfDay = new Date(`${selectedDate}T23:59:59.999`).toISOString();
 
-      if (!savedToken) {
-        errEl.textContent = "Please enter an access code.";
+      const [{ data: logs, error: logsErr }, { data: devices }] = await Promise.all([
+        sb.from("ride_logs")
+          .select("id, bus_number, period, event_type, scanned_at, student_id, device_id, students(first_name, last_name, student_code)")
+          .gte("scanned_at", startOfDay)
+          .lte("scanned_at", endOfDay)
+          .order("scanned_at", { ascending: false }),
+        sb.from("bus_devices").select("id, device_label, bus_number, last_seen_at").eq("revoked", false)
+      ]);
+
+      if (logsErr) {
+        console.error("Failed to load ride logs:", logsErr.message);
         return;
       }
 
-      try {
-        const url = `${APPS_SCRIPT_URL}?action=dashboard&token=${encodeURIComponent(savedToken)}&date=${encodeURIComponent(selectedDate)}`;
-        const res = await fetch(url);
-        const data = await res.json();
+      const deviceMap = {};
+      (devices || []).forEach(d => { deviceMap[d.id] = d.device_label; });
 
-        if (data.error) {
-          errEl.textContent = data.error;
-          return;
+      const busMap = {};
+      const mappedScans = (logs || []).map(row => {
+        const bus = String(row.bus_number || "-").replace(/^bus\s*/i, "").trim();
+        const studentName = row.students
+          ? `${row.students.first_name} ${row.students.last_name} (${row.students.student_code})`
+          : "Unknown Student";
+
+        if (!busMap[bus]) {
+          busMap[bus] = {
+            bus,
+            device: deviceMap[row.device_id] || `Bus ${bus} Tablet`,
+            studentSet: new Set(),
+            lastTime: row.scanned_at
+          };
+        }
+        if (row.student_id) busMap[bus].studentSet.add(row.student_id);
+        if (new Date(row.scanned_at) > new Date(busMap[bus].lastTime)) {
+          busMap[bus].lastTime = row.scanned_at;
         }
 
-        errEl.textContent = "";
-        document.getElementById("authCard").classList.add("hidden");
-        document.getElementById("portalMain").classList.remove("hidden");
+        return {
+          time: row.scanned_at,
+          student: studentName,
+          event: row.event_type,
+          period: row.period,
+          bus
+        };
+      });
 
-        document.getElementById("scansLabel").textContent = `Total Scans (${data.date})`;
-        document.getElementById("totalScans").textContent = data.totalScansToday;
-        document.getElementById("activeBuses").textContent = data.busSummaries.length;
-        document.getElementById("lastSync").textContent = new Date().toLocaleTimeString();
+      busSummariesList = Object.values(busMap).map(b => ({
+        bus: b.bus,
+        device: b.device,
+        uniqueScans: b.studentSet.size,
+        lastActive: new Date(b.lastTime).toLocaleTimeString()
+      }));
 
-        busSummariesList = data.busSummaries || [];
-        allScans = data.recentScans || [];
-        currentDateLabel = data.date;
-        selectedBusDevice = null;
-        currentPage = 1;
+      allScans = mappedScans;
+      currentDateLabel = selectedDate;
+      selectedBusFilter = null;
+      currentPage = 1;
 
-        renderBusTable();
-        renderScans();
-      } catch (err) {
-        errEl.textContent = "Error: " + err.message;
-      }
+      document.getElementById("scansLabel").textContent = `Total Scans (${selectedDate})`;
+      document.getElementById("totalScans").textContent = mappedScans.length;
+      document.getElementById("activeBuses").textContent = busSummariesList.length;
+      document.getElementById("lastSync").textContent = new Date().toLocaleTimeString();
+
+      renderBusTable();
+      renderScans();
     }
 
     /* --- STUDENT ROSTER EDITOR --- */
+    function formatGps(lat, lng) {
+      return (lat != null && lng != null) ? `${lat}, ${lng}` : "";
+    }
+
+    function parseGps(gpsStr) {
+      const parts = String(gpsStr || "").split(",").map(v => v.trim());
+      if (parts.length !== 2 || parts[0] === "" || parts[1] === "") return { lat: null, lng: null };
+      const lat = Number(parts[0]);
+      const lng = Number(parts[1]);
+      return (Number.isFinite(lat) && Number.isFinite(lng)) ? { lat, lng } : { lat: null, lng: null };
+    }
+
     async function loadStudents() {
       const statusEl = document.getElementById("rosterStatus");
       statusEl.textContent = "Loading student roster...";
 
-      try {
-        const url = `${APPS_SCRIPT_URL}?action=portalStudents&token=${encodeURIComponent(savedToken)}`;
-        const res = await fetch(url);
-        const data = await res.json();
+      const { data, error } = await sb
+        .from("students")
+        .select("*")
+        .eq("active", true)
+        .order("last_name", { ascending: true });
 
-        if (data.error) {
-          statusEl.textContent = "Error: " + data.error;
-          return;
-        }
-
-        studentHeaders = data.headers || [];
-        allStudents = data.rows || [];
-        statusEl.textContent = "";
-        renderStudents();
-      } catch (err) {
-        statusEl.textContent = "Error loading roster: " + err.message;
+      if (error) {
+        statusEl.textContent = "Error loading roster: " + error.message;
+        return;
       }
+
+      allStudents = data || [];
+      statusEl.textContent = "";
+      renderStudents();
     }
 
     function renderStudents() {
       const q = (document.getElementById("studentSearch").value || "").toLowerCase().trim();
       const filtered = q
-        ? allStudents.filter(r => r.cells.some(c => String(c || "").toLowerCase().includes(q)))
-        : allStudents;
-
-      document.getElementById("studentCount").textContent = filtered.length;
-
-      document.getElementById("studentHead").innerHTML = `
-        <tr>
-          <th>Actions</th>
-          ${studentHeaders.map(h => `<th>${h}</th>`).join("")}
-        </tr>
-      `;
-
-      document.getElementById("studentBody").innerHTML = filtered.length
-        ? filtered.map(r => `
-            <tr>
-              <td>
-                <button type="button" class="btn-sm" onclick="openStudentModal(${r.rowIndex})">Edit</button>
-                <button type="button" class="btn-sm btn-danger" onclick="deleteStudent(${r.rowIndex})">Delete</button>
-              </td>
-              ${studentHeaders.map((_, i) => `<td>${r.cells[i] || ""}</td>`).join("")}
-            </tr>
-          `).join("")
-        : `<tr><td colspan="${studentHeaders.length + 1}" style="color:#94a3b8;">No matching students found.</td></tr>`;
-    }
-
-    function openStudentModal(rowIndex) {
-      editingRowIndex = rowIndex;
-      document.getElementById("modalError").textContent = "";
-      document.getElementById("modalTitle").textContent = rowIndex ? `Edit Student (Row ${rowIndex})` : "Add New Student";
-
-      const existing = rowIndex ? allStudents.find(r => r.rowIndex === rowIndex) : null;
-      const cells = existing ? existing.cells : [];
-
-      document.getElementById("modalFields").innerHTML = studentHeaders.map((header, idx) => `
-        <div class="field-group">
-          <label>${header}</label>
-          <input type="text" id="field_${idx}" value="${String(cells[idx] || "").replace(/"/g, "&quot;")}" />
-        </div>
-      `).join("");
-
-      document.getElementById("studentModal").classList.remove("hidden");
-    }
-
-    function closeStudentModal() {
-      document.getElementById("studentModal").classList.add("hidden");
-    }
-
-    async function saveStudent() {
-      const btn = document.getElementById("saveStudentBtn");
-      const errEl = document.getElementById("modalError");
-      btn.disabled = true;
-      errEl.textContent = "";
-
-      const cells = studentHeaders.map((_, idx) => document.getElementById(`field_${idx}`).value.trim());
-
-      try {
-        await fetch(APPS_SCRIPT_URL, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain" },
-          body: JSON.stringify({
-            action: "saveStudent",
-            token: savedToken,
-            rowIndex: editingRowIndex,
-            cells: cells
-          })
-        });
-
-        closeStudentModal();
-        document.getElementById("rosterStatus").textContent = "Saved! Refreshing roster...";
-        setTimeout(loadStudents, 1000);
-      } catch (err) {
-        errEl.textContent = "Save failed: " + err.message;
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
-    async function deleteStudent(rowIndex) {
-      const student = allStudents.find(r => r.rowIndex === rowIndex);
-      const label = student ? student.cells.slice(0, 2).join(" - ") : `Row ${rowIndex}`;
-      if (!confirm(`Delete ${label} from the Students sheet?`)) return;
-
-      document.getElementById("rosterStatus").textContent = "Deleting row...";
-      try {
-        await fetch(APPS_SCRIPT_URL, {
-          method: "POST",
-          mode: "no-cors",
-          headers: { "Content-Type": "text/plain" },
-          body: JSON.stringify({
-            action: "deleteStudent",
-            token: savedToken,
-            rowIndex: rowIndex
-          })
-        });
-        setTimeout(loadStudents, 1000);
-      } catch (err) {
-        document.getElementById("rosterStatus").textContent = "Delete failed: " + err.message;
-      }
-    }
-
-    /* --- ROUTING MAP (OpenStreetMap + OSRM Road Routing) --- */
-    function initOrRenderMap() {
-      const busSelect = document.getElementById("mapBusSelect");
-      const currentVal = busSelect.value;
-      const buses = new Set();
-
-      allStudents.forEach(r => {
-        // Col C (index 2) = Assigned AM Bus, Col D (index 3) = Assigned PM Bus
-        [r.cells[2], r.cells[3]].forEach(b => {
-          const clean = String(b || "").replace(/^bus\s*/i, "").trim();
-          if (clean) buses.add(clean);
-        });
-      });
-
-      const sortedBuses = Array.from(buses).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
-      busSelect.innerHTML = sortedBuses.map(b => `<option value="${b}">Bus ${b}</option>`).join("");
-      if (currentVal && buses.has(currentVal)) busSelect.value = currentVal;
-
-      if (!routeMapInstance) {
-        // Centered on Macon, Missouri (63552)
-        routeMapInstance = L.map("routeMap").setView([39.7422, -92.4727], 12);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "&copy; OpenStreetMap contributors"
-        }).addTo(routeMapInstance);
-        routeLayerGroup = L.layerGroup().addTo(routeMapInstance);
-      }
-
-      setTimeout(() => {
-        routeMapInstance.invalidateSize();
-        renderRouteMap();
-      }, 100);
-    }
-
-    async function drawRoadRoute(stopsWithCoords) {
-      if (stopsWithCoords.length < 2) return;
-
-      const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
-      try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
-        const res = await fetch(url);
-        const json = await res.json();
-
-        if (json.code === "Ok" && json.routes && json.routes[0]) {
-          const roadLatLngs = json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-          L.polyline(roadLatLngs, { color: "#38bdf8", weight: 4, opacity: 0.9 }).addTo(routeLayerGroup);
-          return;
-        }
-      } catch (err) {
-        console.warn("OSRM fallback to direct segments:", err);
-      }
-
-      const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
-      L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 3, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
-    }
-
-    async function renderRouteMap() {
-      if (!routeMapInstance || !routeLayerGroup) return;
-      routeLayerGroup.clearLayers();
-
-      const selectedBus = document.getElementById("mapBusSelect").value;
-      const period = document.getElementById("mapPeriodSelect").value;
-      const isPm = period === "PM";
-
-      // Col C (2)=AM Bus, Col D (3)=PM Bus, Col G (6)=AM Stop, Col H (7)=PM Stop,
-      
-      const stops = allStudents
-        .filter(r => {
-          const rawBus = String(isPm ? r.cells[3] : r.cells[2] || "").replace(/^bus\s*/i, "").trim();
-          return selectedBus && rawBus === selectedBus;
-        })
-        .map(r => {
-          const gpsStr = String((isPm ? r.cells[12] : r.cells[11]) || "").trim();
-          const parts = gpsStr.split(",").map(Number);
-          const hasCoords = parts.length === 2 && Number.isFinite(parts[0]) && Number.isFinite(parts[1]);
-          const orderRaw = String(isPm ? r.cells[9] : r.cells[8] || "").trim();
-          const orderNum = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Number(orderRaw) : 999;
-
-          return {
-            name: r.cells[1] || r.cells[0] || "Student",
-            address: (isPm ? r.cells[7] : r.cells[6]) || "No address listed",
-            order: orderNum,
-            orderLabel: orderRaw || "?",
-            lat: hasCoords ? parts[0] : null,
-            lng: hasCoords ? parts[1] : null
-          };
-        })
-        .sort((a, b) => a.order - b.order);
-
-      const mappedStops = stops.filter(s => s.lat !== null && s.lng !== null);
-      document.getElementById("mapSummary").textContent =
-        `Bus ${selectedBus} (${period}): ${mappedStops.length} of ${stops.length} riders plotted with GPS coordinates.`;
-
-      const latLngs = [];
-      mappedStops.forEach(stop => {
-        const pos = [stop.lat, stop.lng];
-        latLngs.push(pos);
-
-        const icon = L.divIcon({
-          className: "",
-          html: `<div class="stop-pin">${stop.orderLabel}</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
-        });
-
-        L.marker(pos, { icon })
-          .bindPopup(`<strong>Stop ${stop.orderLabel}: ${stop.name}</strong><br>${stop.address}`)
-          .addTo(routeLayerGroup);
-      });
-
-      if (latLngs.length > 0) {
-        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
-      }
-
-      await drawRoadRoute(mappedStops);
-    }
-  </script>
-</body>
-</html>
+        ? allStudents.filter(
