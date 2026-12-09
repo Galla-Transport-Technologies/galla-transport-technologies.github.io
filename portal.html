@@ -39,10 +39,8 @@
     .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .hidden { display: none !important; }
     .error { color: #f87171; margin-top: 0.5rem; }
-    /* Map & Stop Pins */
     #routeMap { height: 520px; width: 100%; border-radius: 8px; border: 1px solid #334155; margin-top: 1rem; z-index: 1; }
-    .stop-pin { background: #2563eb; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.55); }
-    /* Modal */
+    .stop-pin { background: #2563eb; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.55); cursor: grab; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
     .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
     .field-group { margin-bottom: 0.9rem; }
@@ -199,7 +197,7 @@
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
             <div>
               <h2 style="margin: 0;">Bus Route & Stop Map</h2>
-              <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Select a bus and period to plot ordered stops along roads.</p>
+              <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Click the map to drop a stop pin and assign riders, or drag an existing pin to move it.</p>
             </div>
             <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
               <select id="mapBusSelect" onchange="renderRouteMap()">
@@ -216,30 +214,32 @@
       </div>
     </div>
   </div>
-<!-- DROP STOP & ASSIGN STUDENTS MODAL -->
-<div id="dropStopModal" class="modal-backdrop hidden">
-  <div class="modal">
-    <h2 style="margin-top:0;">Assign Stop Location to Riders</h2>
-    <p id="dropStopCoords" style="color:#38bdf8;font-size:0.9rem;margin-top:0;"></p>
-    <div class="field-group">
-      <label for="dropStopOrder">Stop Order # (for selected bus & period)</label>
-      <input type="number" id="dropStopOrder" placeholder="e.g. 1" min="1" />
-    </div>
-    <div class="field-group">
-      <label for="dropStopLabel">Stop Address / Landmark (optional)</label>
-      <input type="text" id="dropStopLabel" placeholder="e.g. Maple St & 4th Ave" />
-    </div>
-    <div class="field-group">
-      <label>Select Riders on This Bus to Assign to This Stop</label>
-      <div id="dropStopRidersList" style="max-height:220px;overflow-y:auto;border:1px solid #334155;border-radius:6px;padding:0.5rem;background:#0f172a;"></div>
-    </div>
-    <div id="dropStopError" class="error"></div>
-    <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
-      <button type="button" class="btn-secondary" onclick="closeDropStopModal()">Cancel</button>
-      <button type="button" id="saveDropStopBtn" onclick="saveDroppedStop()">Save Stop & Assign</button>
+
+  <!-- DROP STOP & ASSIGN STUDENTS MODAL -->
+  <div id="dropStopModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 style="margin-top:0;">Assign Stop Location to Riders</h2>
+      <p id="dropStopCoords" style="color:#38bdf8;font-size:0.9rem;margin-top:0;"></p>
+      <div class="field-group">
+        <label for="dropStopOrder">Stop Order # (for selected bus & period)</label>
+        <input type="number" id="dropStopOrder" placeholder="e.g. 1" min="1" />
+      </div>
+      <div class="field-group">
+        <label for="dropStopLabel">Stop Address / Landmark (optional)</label>
+        <input type="text" id="dropStopLabel" placeholder="e.g. Maple St & 4th Ave" />
+      </div>
+      <div class="field-group">
+        <label>Select Riders on This Bus to Assign to This Stop</label>
+        <div id="dropStopRidersList" style="max-height:220px;overflow-y:auto;border:1px solid #334155;border-radius:6px;padding:0.5rem;background:#0f172a;"></div>
+      </div>
+      <div id="dropStopError" class="error"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closeDropStopModal()">Cancel</button>
+        <button type="button" id="saveDropStopBtn" onclick="saveDroppedStop()">Save Stop & Assign</button>
+      </div>
     </div>
   </div>
-</div>
+
   <!-- ADD / EDIT STUDENT MODAL -->
   <div id="studentModal" class="modal-backdrop hidden">
     <div class="modal">
@@ -271,10 +271,10 @@
 
     let routeMapInstance = null;
     let routeLayerGroup = null;
+    let pendingDropLatLng = null;
 
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
-    // Normalizes "Bus 2, Bus 5" or "2, 5" into ["2", "5"]
     function parseBusList(val) {
       return String(val || "")
         .split(",")
@@ -400,34 +400,7 @@
     function renderScans() {
       const badge = document.getElementById("busFilterBadge");
       if (selectedBusFilter) {
-        document.getElementById("busFilterText").textContent = `Bus: ${selectedBusFilter}`;
-        badge.classList.remove("hidden");
-      } else {
-        badge.classList.add("hidden");
-      }
-
-      const q = (document.getElementById("scanSearch").value || "").toLowerCase().trim();
-      const filtered = allScans.filter(s => {
-        if (selectedBusFilter && String(s.bus || "-") !== selectedBusFilter) return false;
-        if (!q) return true;
-        return (
-          String(s.student || "").toLowerCase().includes(q) ||
-          String(s.event || "").toLowerCase().includes(q) ||
-          String(s.bus || "").toLowerCase().includes(q) ||
-          String(s.period || "").toLowerCase().includes(q)
-        );
-      });
-
-      const total = filtered.length;
-      const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-      currentPage = Math.min(Math.max(1, currentPage), totalPages);
-
-      const startIdx = (currentPage - 1) * PAGE_SIZE;
-      const endIdx = Math.min(startIdx + PAGE_SIZE, total);
-      const pageRows = filtered.slice(startIdx, endIdx);
-
-      document.getElementById("pageInfo").textContent = total
-        ? `Showing ${startIdx + 1}–${endIdx} of ${total} (Page ${currentPage} of ${totalPages})`
+        document.getElementById("busFilterText").textContent = `Bus: ${selectedBusFilter}`; badge.classList.remove("hidden"); } else { badge.classList.add("hidden"); }  const q = (document.getElementById("scanSearch").value \vert{}\vert{} "").toLowerCase().trim(); const filtered = allScans.filter(s => { if (selectedBusFilter && String(s.bus \vert{}\vert{} "-") !== selectedBusFilter) return false; if (!q) return true; return ( String(s.student \vert{}\vert{} "").toLowerCase().includes(q) \vert{}\vert{} String(s.event \vert{}\vert{} "").toLowerCase().includes(q) \vert{}\vert{} String(s.bus \vert{}\vert{} "").toLowerCase().includes(q) \vert{}\vert{} String(s.period \vert{}\vert{} "").toLowerCase().includes(q) ); });  const total = filtered.length; const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE)); currentPage = Math.min(Math.max(1, currentPage), totalPages);  const startIdx = (currentPage - 1) * PAGE_SIZE; const endIdx = Math.min(startIdx + PAGE_SIZE, total); const pageRows = filtered.slice(startIdx, endIdx);  document.getElementById("pageInfo").textContent = total ? `Showing ${startIdx + 1}–${endIdx} of${total} (Page ${currentPage} of${totalPages})`
         : "Showing 0 of 0";
 
       document.getElementById("prevBtn").disabled = currentPage <= 1;
@@ -448,8 +421,7 @@
 
     async function loadDashboard() {
       const selectedDate = document.getElementById("datePicker").value;
-      const startOfDay = new Date(`${selectedDate}T00:00:00`).toISOString();
-      const endOfDay = new Date(`${selectedDate}T23:59:59.999`).toISOString();
+      const startOfDay = new Date(`${selectedDate}T00:00:00`).toISOString(); const endOfDay = new Date(`${selectedDate}T23:59:59.999`).toISOString();
 
       const [{ data: logs, error: logsErr }, { data: devices }] = await Promise.all([
         sb.from("ride_logs")
@@ -472,13 +444,7 @@
       const mappedScans = (logs || []).map(row => {
         const bus = String(row.bus_number || "-").replace(/^bus\s*/i, "").trim();
         const studentName = row.students
-          ? `${row.students.first_name} ${row.students.last_name} (${row.students.student_code})`
-          : "Unknown Student";
-
-        if (!busMap[bus]) {
-          busMap[bus] = {
-            bus,
-            device: deviceMap[row.device_id] || `Bus ${bus} Tablet`,
+          ? `${row.students.first_name}${row.students.last_name} (${row.students.student_code})` : "Unknown Student";  if (!busMap[bus]) { busMap[bus] = { bus, device: deviceMap[row.device_id] \vert{}\vert{} `Bus ${bus} Tablet`,
             studentSet: new Set(),
             lastTime: row.scanned_at
           };
@@ -520,7 +486,7 @@
 
     /* --- STUDENT ROSTER EDITOR --- */
     function formatGps(lat, lng) {
-      return (lat != null && lng != null) ? `${lat}, ${lng}` : "";
+      return (lat != null && lng != null) ? `${lat},${lng}` : "";
     }
 
     function parseGps(gpsStr) {
@@ -555,7 +521,7 @@
       const q = (document.getElementById("studentSearch").value || "").toLowerCase().trim();
       const filtered = q
         ? allStudents.filter(s =>
-            `${s.first_name} ${s.last_name}`.toLowerCase().includes(q) ||
+            `${s.first_name}${s.last_name}`.toLowerCase().includes(q) ||
             String(s.student_code || "").toLowerCase().includes(q) ||
             String(s.am_route || "").toLowerCase().includes(q) ||
             String(s.pm_route || "").toLowerCase().includes(q)
@@ -592,7 +558,7 @@
       editingStudentId = studentId;
       document.getElementById("modalError").textContent = "";
       const s = studentId ? allStudents.find(item => item.id === studentId) : null;
-      document.getElementById("modalTitle").textContent = s ? `Edit ${s.first_name} ${s.last_name}` : "Add New Student";
+      document.getElementById("modalTitle").textContent = s ? `Edit ${s.first_name}${s.last_name}` : "Add New Student";
 
       const fields = [
         { id: "f_code", label: "Student ID / Badge Code *", val: s?.student_code || "" },
@@ -686,8 +652,7 @@
 
     async function deleteStudent(studentId) {
       const s = allStudents.find(item => item.id === studentId);
-      const label = s ? `${s.first_name} ${s.last_name}` : "this student";
-      if (!confirm(`Remove ${label} from the active roster?`)) return;
+      const label = s ? `${s.first_name} ${s.last_name}` : "this student"; if (!confirm(`Remove ${label} from the active roster?`)) return;
 
       const { error } = await sb.from("students").update({ active: false }).eq("id", studentId);
       if (error) {
@@ -719,6 +684,12 @@
           attribution: "&copy; OpenStreetMap contributors"
         }).addTo(routeMapInstance);
         routeLayerGroup = L.layerGroup().addTo(routeMapInstance);
+
+        routeMapInstance.on("click", (e) => {
+          const selectedBus = document.getElementById("mapBusSelect").value;
+          if (!selectedBus) return;
+          openDropStopModal(e.latlng.lat, e.latlng.lng);
+        });
       }
 
       setTimeout(() => {
@@ -727,90 +698,79 @@
       }, 100);
     }
 
-    async function drawRoadRoute(stopsWithCoords) {
-      if (stopsWithCoords.length < 2) return;
-
-      const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
-      try {
-        const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
-        const res = await fetch(url);
-        const json = await res.json();
-
-        if (json.code === "Ok" && json.routes && json.routes[0]) {
-          const roadLatLngs = json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-          L.polyline(roadLatLngs, { color: "#38bdf8", weight: 4, opacity: 0.9 }).addTo(routeLayerGroup);
-          return;
-        }
-      } catch (err) {
-        console.warn("OSRM fallback to direct segments:", err);
-      }
-
-      const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
-      L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 3, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
-    }
-
-    async function renderRouteMap() {
-      if (!routeMapInstance || !routeLayerGroup) return;
-      routeLayerGroup.clearLayers();
-
+    function openDropStopModal(lat, lng) {
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
 
-      const stops = allStudents
-        .filter(s => {
-          const busList = parseBusList(isPm ? s.pm_route : s.am_route);
-          return selectedBus && busList.includes(selectedBus);
-        })
-        .map(s => {
-          const lat = isPm ? s.pm_lat : s.am_lat;
-          const lng = isPm ? s.pm_lng : s.am_lng;
-          const hasCoords = lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng);
-          const rawOrder = isPm ? s.pm_stop_order : s.am_stop_order;
-          const orderNum = rawOrder != null && Number.isFinite(rawOrder) ? rawOrder : 999;
+      pendingDropLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+      document.getElementById("dropStopCoords").textContent =
+        `Bus ${selectedBus} (${period}) — Pin:${pendingDropLatLng.lat}, ${pendingDropLatLng.lng}`; document.getElementById("dropStopOrder").value = ""; document.getElementById("dropStopLabel").value = ""; document.getElementById("dropStopError").textContent = "";  const busRiders = allStudents .filter(s => parseBusList(isPm ? s.pm_route : s.am_route).includes(selectedBus)) .sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`));  document.getElementById("dropStopRidersList").innerHTML = busRiders.length ? busRiders.map(s => { const hasCoords = isPm ? (s.pm_lat != null && s.pm_lng != null) : (s.am_lat != null && s.am_lng != null); const curOrder = isPm ? s.pm_stop_order : s.am_stop_order; const badge = hasCoords ? `Stop ${curOrder ?? "?"}` : "No GPS yet";
+            return `
+              <label style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0.25rem;cursor:pointer;color:#f8fafc;">
+                <input type="checkbox" class="drop-rider-cb" value="${s.id}" style="width:auto;" />
+                <span>${s.first_name}${s.last_name} <span style="color:#94a3b8;font-size:0.8rem;">(${badge})</span></span>
+              </label>
+            `;
+          }).join("")
+        : `<div style="color:#94a3b8;padding:0.5rem;">No riders assigned to Bus ${selectedBus} (${period}).</div>`;
 
-          return {
-            name: `${s.first_name} ${s.last_name}`.trim() || s.student_code,
-            address: (isPm ? s.pm_address : s.am_address) || "No address listed",
-            order: orderNum,
-            orderLabel: rawOrder != null ? String(rawOrder) : "?",
-            lat: hasCoords ? lat : null,
-            lng: hasCoords ? lng : null
-          };
-        })
-        .sort((a, b) => a.order - b.order);
-
-      const mappedStops = stops.filter(s => s.lat !== null && s.lng !== null);
-      document.getElementById("mapSummary").textContent = selectedBus
-        ? `Bus ${selectedBus} (${period}): ${mappedStops.length} of ${stops.length} riders plotted with GPS coordinates.`
-        : "Select a bus and period to plot ordered stops along roads.";
-
-      const latLngs = [];
-      mappedStops.forEach(stop => {
-        const pos = [stop.lat, stop.lng];
-        latLngs.push(pos);
-
-        const icon = L.divIcon({
-          className: "",
-          html: `<div class="stop-pin">${stop.orderLabel}</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
-        });
-
-        L.marker(pos, { icon })
-          .bindPopup(`<strong>Stop ${stop.orderLabel}: ${stop.name}</strong><br>${stop.address}`)
-          .addTo(routeLayerGroup);
-      });
-
-      if (latLngs.length > 0) {
-        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
-      }
-
-      await drawRoadRoute(mappedStops);
+      document.getElementById("dropStopModal").classList.remove("hidden");
     }
 
-    // Boot session check on load
-    checkSession();
-  </script>
-</body>
-</html>
+    function closeDropStopModal() {
+      document.getElementById("dropStopModal").classList.add("hidden");
+      pendingDropLatLng = null;
+    }
+
+    async function saveDroppedStop() {
+      const errEl = document.getElementById("dropStopError");
+      const btn = document.getElementById("saveDropStopBtn");
+      errEl.textContent = "";
+
+      const selectedIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value);
+      if (!pendingDropLatLng || selectedIds.length === 0) {
+        errEl.textContent = "Select at least one student to assign to this stop.";
+        return;
+      }
+
+      const period = document.getElementById("mapPeriodSelect").value;
+      const isPm = period === "PM";
+      const orderRaw = document.getElementById("dropStopOrder").value.trim();
+      const orderVal = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Math.trunc(Number(orderRaw)) : null;
+      const labelVal = document.getElementById("dropStopLabel").value.trim();
+
+      const patch = isPm
+        ? {
+            pm_lat: pendingDropLatLng.lat,
+            pm_lng: pendingDropLatLng.lng,
+            ...(orderVal !== null ? { pm_stop_order: orderVal } : {}),
+            ...(labelVal ? { pm_address: labelVal } : {}),
+            updated_at: new Date().toISOString()
+          }
+        : {
+            am_lat: pendingDropLatLng.lat,
+            am_lng: pendingDropLatLng.lng,
+            ...(orderVal !== null ? { am_stop_order: orderVal } : {}),
+            ...(labelVal ? { am_address: labelVal } : {}),
+            updated_at: new Date().toISOString()
+          };
+
+      btn.disabled = true;
+      const { error } = await sb.from("students").update(patch).in("id", selectedIds);
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = "Failed to assign stop: " + error.message;
+        return;
+      }
+
+      allStudents.forEach(s => {
+        if (selectedIds.includes(s.id)) Object.assign(s, patch);
+      });
+
+      const savedCount = selectedIds.length;
+      closeDropStopModal();
+      renderStudents();
+      renderRouteMap();
+      document.getElementById("mapSummary").textContent = `Assigned ${savedCount} rider(s) to${patch.am_lat ?? patch.pm_lat}, ${patch.am_lng ?? patch.pm_lng}.`; }  async function drawRoadRoute(stopsWithCoords) { if (stopsWithCoords.length < 2) return;  const coordsParam = stopsWithCoords.map(s => `${
