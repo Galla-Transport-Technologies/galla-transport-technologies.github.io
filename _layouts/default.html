@@ -13,12 +13,20 @@
     <link rel="stylesheet" href="{{ '/assets/css/style.css?v=' | append: site.github.build_revision | relative_url }}">
     {% seo %}
   </head>
-  <body>
+   <body>
     <header class="page-header" role="banner">
       <h1 class="project-name">{{ site.title | default: site.github.repository_name }}</h1>
       <h2 class="project-tagline">{{ site.description | default: site.github.project_tagline }}</h2>
     </header>
-
+<nav style="background-color: #1a1a1a; border-bottom: 2px solid #8B0000; padding: 10px 16px; text-align: center;">
+  <div style="max-width: 900px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 20px;">
+    <a href="/" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Home</a>
+    <a href="/Tiger-Transport" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Tiger Transport</a>
+    <a href="/about" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">About</a>
+    <a href="/support.html" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Support</a>
+    <a href="/contact" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Contact</a>
+  </div>
+</nav>
     <main id="content" class="main-content" role="main">
       {{ content }}
 
