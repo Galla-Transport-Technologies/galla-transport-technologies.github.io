@@ -251,6 +251,14 @@
 
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
+    // Normalizes "Bus 2, Bus 5" or "2, 5" into ["2", "5"]
+    function parseBusList(val) {
+      return String(val || "")
+        .split(",")
+        .map(b => b.replace(/^bus\s*/i, "").replace(/\s*(am|pm)\b/gi, "").trim())
+        .filter(Boolean);
+    }
+
     /* --- AUTHENTICATION --- */
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
@@ -568,11 +576,11 @@
         { id: "f_first", label: "First Name *", val: s?.first_name || "" },
         { id: "f_last", label: "Last Name *", val: s?.last_name || "" },
         { id: "f_grade", label: "Grade", val: s?.grade || "" },
-        { id: "f_am_bus", label: "AM Bus (e.g. 7)", val: s?.am_route || "" },
+        { id: "f_am_bus", label: "AM Bus (e.g. 7 or 2, 5)", val: s?.am_route || "" },
         { id: "f_am_stop", label: "AM Stop Order (blank if none)", val: s?.am_stop_order ?? "" },
         { id: "f_am_addr", label: "AM Address", val: s?.am_address || "" },
         { id: "f_am_gps", label: "AM GPS (lat, lng)", val: s ? formatGps(s.am_lat, s.am_lng) : "" },
-        { id: "f_pm_bus", label: "PM Bus (e.g. 7)", val: s?.pm_route || "" },
+        { id: "f_pm_bus", label: "PM Bus (e.g. 7 or 2, 5)", val: s?.pm_route || "" },
         { id: "f_pm_stop", label: "PM Stop Order (blank if none)", val: s?.pm_stop_order ?? "" },
         { id: "f_pm_addr", label: "PM Address", val: s?.pm_address || "" },
         { id: "f_pm_gps", label: "PM GPS (lat, lng)", val: s ? formatGps(s.pm_lat, s.pm_lng) : "" }
@@ -622,12 +630,12 @@
         first_name,
         last_name,
         grade: document.getElementById("f_grade").value.trim() || null,
-        am_route: document.getElementById("f_am_bus").value.trim().replace(/^bus\s*/i, "") || null,
+        am_route: parseBusList(document.getElementById("f_am_bus").value).join(", ") || null,
         am_stop_order: amStopRaw !== "" && Number.isFinite(Number(amStopRaw)) ? Number(amStopRaw) : null,
         am_address: document.getElementById("f_am_addr").value.trim() || null,
         am_lat: amCoords.lat,
         am_lng: amCoords.lng,
-        pm_route: document.getElementById("f_pm_bus").value.trim().replace(/^bus\s*/i, "") || null,
+        pm_route: parseBusList(document.getElementById("f_pm_bus").value).join(", ") || null,
         pm_stop_order: pmStopRaw !== "" && Number.isFinite(Number(pmStopRaw)) ? Number(pmStopRaw) : null,
         pm_address: document.getElementById("f_pm_addr").value.trim() || null,
         pm_lat: pmCoords.lat,
@@ -673,10 +681,7 @@
       const buses = new Set();
 
       allStudents.forEach(s => {
-        [s.am_route, s.pm_route].forEach(b => {
-          const clean = String(b || "").replace(/^bus\s*/i, "").trim();
-          if (clean) buses.add(clean);
-        });
+        [...parseBusList(s.am_route), ...parseBusList(s.pm_route)].forEach(b => buses.add(b));
       });
 
       const sortedBuses = Array.from(buses).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
@@ -731,8 +736,8 @@
 
       const stops = allStudents
         .filter(s => {
-          const rawBus = String((isPm ? s.pm_route : s.am_route) || "").replace(/^bus\s*/i, "").trim();
-          return selectedBus && rawBus === selectedBus;
+          const busList = parseBusList(isPm ? s.pm_route : s.am_route);
+          return selectedBus && busList.includes(selectedBus);
         })
         .map(s => {
           const lat = isPm ? s.pm_lat : s.am_lat;
