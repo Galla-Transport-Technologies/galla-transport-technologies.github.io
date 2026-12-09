@@ -523,4 +523,266 @@
     function renderStudents() {
       const q = (document.getElementById("studentSearch").value || "").toLowerCase().trim();
       const filtered = q
-        ? allStudents.filter(
+        ? allStudents.filter(s =>
+            `${s.first_name} ${s.last_name}`.toLowerCase().includes(q) ||
+            String(s.student_code || "").toLowerCase().includes(q) ||
+            String(s.am_route || "").toLowerCase().includes(q) ||
+            String(s.pm_route || "").toLowerCase().includes(q)
+          )
+        : allStudents;
+
+      document.getElementById("studentCount").textContent = filtered.length;
+
+      document.getElementById("studentBody").innerHTML = filtered.length
+        ? filtered.map(s => `
+            <tr>
+              <td>
+                <button type="button" class="btn-sm" onclick="openStudentModal('${s.id}')">Edit</button>
+                <button type="button" class="btn-sm btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>
+              </td>
+              <td>${s.student_code || ""}</td>
+              <td>${s.first_name || ""}</td>
+              <td>${s.last_name || ""}</td>
+              <td>${s.grade || ""}</td>
+              <td>${s.am_route || ""}</td>
+              <td>${s.am_stop_order ?? ""}</td>
+              <td>${s.am_address || ""}</td>
+              <td>${formatGps(s.am_lat, s.am_lng)}</td>
+              <td>${s.pm_route || ""}</td>
+              <td>${s.pm_stop_order ?? ""}</td>
+              <td>${s.pm_address || ""}</td>
+              <td>${formatGps(s.pm_lat, s.pm_lng)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="13" style="color:#94a3b8;">No matching students found.</td></tr>`;
+    }
+
+    function openStudentModal(studentId) {
+      editingStudentId = studentId;
+      document.getElementById("modalError").textContent = "";
+      const s = studentId ? allStudents.find(item => item.id === studentId) : null;
+      document.getElementById("modalTitle").textContent = s ? `Edit ${s.first_name} ${s.last_name}` : "Add New Student";
+
+      const fields = [
+        { id: "f_code", label: "Student ID / Badge Code *", val: s?.student_code || "" },
+        { id: "f_first", label: "First Name *", val: s?.first_name || "" },
+        { id: "f_last", label: "Last Name *", val: s?.last_name || "" },
+        { id: "f_grade", label: "Grade", val: s?.grade || "" },
+        { id: "f_am_bus", label: "AM Bus (e.g. 7)", val: s?.am_route || "" },
+        { id: "f_am_stop", label: "AM Stop Order (blank if none)", val: s?.am_stop_order ?? "" },
+        { id: "f_am_addr", label: "AM Address", val: s?.am_address || "" },
+        { id: "f_am_gps", label: "AM GPS (lat, lng)", val: s ? formatGps(s.am_lat, s.am_lng) : "" },
+        { id: "f_pm_bus", label: "PM Bus (e.g. 7)", val: s?.pm_route || "" },
+        { id: "f_pm_stop", label: "PM Stop Order (blank if none)", val: s?.pm_stop_order ?? "" },
+        { id: "f_pm_addr", label: "PM Address", val: s?.pm_address || "" },
+        { id: "f_pm_gps", label: "PM GPS (lat, lng)", val: s ? formatGps(s.pm_lat, s.pm_lng) : "" }
+      ];
+
+      document.getElementById("modalFields").innerHTML = fields.map(f => `
+        <div class="field-group">
+          <label>${f.label}</label>
+          <input type="text" id="${f.id}" value="${String(f.val).replace(/"/g, "&quot;")}" />
+        </div>
+      `).join("");
+
+      document.getElementById("studentModal").classList.remove("hidden");
+    }
+
+    function closeStudentModal() {
+      document.getElementById("studentModal").classList.add("hidden");
+    }
+
+    async function saveStudent() {
+      const btn = document.getElementById("saveStudentBtn");
+      const errEl = document.getElementById("modalError");
+      errEl.textContent = "";
+
+      if (!currentDistrict) {
+        errEl.textContent = "No active district session.";
+        return;
+      }
+
+      const student_code = document.getElementById("f_code").value.trim();
+      const first_name = document.getElementById("f_first").value.trim();
+      const last_name = document.getElementById("f_last").value.trim();
+
+      if (!student_code || !first_name || !last_name) {
+        errEl.textContent = "Student ID, First Name, and Last Name are required.";
+        return;
+      }
+
+      const amStopRaw = document.getElementById("f_am_stop").value.trim();
+      const pmStopRaw = document.getElementById("f_pm_stop").value.trim();
+      const amCoords = parseGps(document.getElementById("f_am_gps").value);
+      const pmCoords = parseGps(document.getElementById("f_pm_gps").value);
+
+      const payload = {
+        district_id: currentDistrict.id,
+        student_code,
+        first_name,
+        last_name,
+        grade: document.getElementById("f_grade").value.trim() || null,
+        am_route: document.getElementById("f_am_bus").value.trim().replace(/^bus\s*/i, "") || null,
+        am_stop_order: amStopRaw !== "" && Number.isFinite(Number(amStopRaw)) ? Number(amStopRaw) : null,
+        am_address: document.getElementById("f_am_addr").value.trim() || null,
+        am_lat: amCoords.lat,
+        am_lng: amCoords.lng,
+        pm_route: document.getElementById("f_pm_bus").value.trim().replace(/^bus\s*/i, "") || null,
+        pm_stop_order: pmStopRaw !== "" && Number.isFinite(Number(pmStopRaw)) ? Number(pmStopRaw) : null,
+        pm_address: document.getElementById("f_pm_addr").value.trim() || null,
+        pm_lat: pmCoords.lat,
+        pm_lng: pmCoords.lng,
+        updated_at: new Date().toISOString()
+      };
+
+      btn.disabled = true;
+      const query = editingStudentId
+        ? sb.from("students").update(payload).eq("id", editingStudentId)
+        : sb.from("students").insert(payload);
+
+      const { error } = await query;
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = "Save failed: " + error.message;
+        return;
+      }
+
+      closeStudentModal();
+      document.getElementById("rosterStatus").textContent = "Saved!";
+      await loadStudents();
+    }
+
+    async function deleteStudent(studentId) {
+      const s = allStudents.find(item => item.id === studentId);
+      const label = s ? `${s.first_name} ${s.last_name}` : "this student";
+      if (!confirm(`Remove ${label} from the active roster?`)) return;
+
+      const { error } = await sb.from("students").update({ active: false }).eq("id", studentId);
+      if (error) {
+        document.getElementById("rosterStatus").textContent = "Remove failed: " + error.message;
+        return;
+      }
+      await loadStudents();
+    }
+
+    /* --- ROUTING MAP (OpenStreetMap + OSRM Road Routing) --- */
+    function initOrRenderMap() {
+      const busSelect = document.getElementById("mapBusSelect");
+      const currentVal = busSelect.value;
+      const buses = new Set();
+
+      allStudents.forEach(s => {
+        [s.am_route, s.pm_route].forEach(b => {
+          const clean = String(b || "").replace(/^bus\s*/i, "").trim();
+          if (clean) buses.add(clean);
+        });
+      });
+
+      const sortedBuses = Array.from(buses).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+      busSelect.innerHTML = sortedBuses.length
+        ? sortedBuses.map(b => `<option value="${b}">Bus ${b}</option>`).join("")
+        : `<option value="">No Buses Yet</option>`;
+      if (currentVal && buses.has(currentVal)) busSelect.value = currentVal;
+
+      if (!routeMapInstance) {
+        routeMapInstance = L.map("routeMap").setView([39.7422, -92.4727], 12);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap contributors"
+        }).addTo(routeMapInstance);
+        routeLayerGroup = L.layerGroup().addTo(routeMapInstance);
+      }
+
+      setTimeout(() => {
+        routeMapInstance.invalidateSize();
+        renderRouteMap();
+      }, 100);
+    }
+
+    async function drawRoadRoute(stopsWithCoords) {
+      if (stopsWithCoords.length < 2) return;
+
+      const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
+        const res = await fetch(url);
+        const json = await res.json();
+
+        if (json.code === "Ok" && json.routes && json.routes[0]) {
+          const roadLatLngs = json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+          L.polyline(roadLatLngs, { color: "#38bdf8", weight: 4, opacity: 0.9 }).addTo(routeLayerGroup);
+          return;
+        }
+      } catch (err) {
+        console.warn("OSRM fallback to direct segments:", err);
+      }
+
+      const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
+      L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 3, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
+    }
+
+    async function renderRouteMap() {
+      if (!routeMapInstance || !routeLayerGroup) return;
+      routeLayerGroup.clearLayers();
+
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const isPm = period === "PM";
+
+      const stops = allStudents
+        .filter(s => {
+          const rawBus = String((isPm ? s.pm_route : s.am_route) || "").replace(/^bus\s*/i, "").trim();
+          return selectedBus && rawBus === selectedBus;
+        })
+        .map(s => {
+          const lat = isPm ? s.pm_lat : s.am_lat;
+          const lng = isPm ? s.pm_lng : s.am_lng;
+          const hasCoords = lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng);
+          const rawOrder = isPm ? s.pm_stop_order : s.am_stop_order;
+          const orderNum = rawOrder != null && Number.isFinite(rawOrder) ? rawOrder : 999;
+
+          return {
+            name: `${s.first_name} ${s.last_name}`.trim() || s.student_code,
+            address: (isPm ? s.pm_address : s.am_address) || "No address listed",
+            order: orderNum,
+            orderLabel: rawOrder != null ? String(rawOrder) : "?",
+            lat: hasCoords ? lat : null,
+            lng: hasCoords ? lng : null
+          };
+        })
+        .sort((a, b) => a.order - b.order);
+
+      const mappedStops = stops.filter(s => s.lat !== null && s.lng !== null);
+      document.getElementById("mapSummary").textContent = selectedBus
+        ? `Bus ${selectedBus} (${period}): ${mappedStops.length} of ${stops.length} riders plotted with GPS coordinates.`
+        : "Select a bus and period to plot ordered stops along roads.";
+
+      const latLngs = [];
+      mappedStops.forEach(stop => {
+        const pos = [stop.lat, stop.lng];
+        latLngs.push(pos);
+
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="stop-pin">${stop.orderLabel}</div>`,
+          iconSize: [26, 26],
+          iconAnchor: [13, 13]
+        });
+
+        L.marker(pos, { icon })
+          .bindPopup(`<strong>Stop ${stop.orderLabel}: ${stop.name}</strong><br>${stop.address}`)
+          .addTo(routeLayerGroup);
+      });
+
+      if (latLngs.length > 0) {
+        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
+      }
+
+      await drawRoadRoute(mappedStops);
+    }
+
+    // Boot session check on load
+    checkSession();
+  </script>
+</body>
+</html>
