@@ -51,6 +51,9 @@
     .field-group { margin-bottom: 0.9rem; }
     .field-group label { display: block; color: #94a3b8; font-size: 0.85rem; margin-bottom: 0.3rem; }
     .field-group input { width: 100%; box-sizing: border-box; }
+    .add-staff-row { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
+    .add-staff-field { display: flex; flex-direction: column; gap: 0.25rem; }
+    .add-staff-field label { color: #94a3b8; font-size: 0.8rem; }
   </style>
 </head>
 <body>
@@ -227,12 +230,32 @@
               <h2 style="margin: 0;">Staff Access & Permissions (<span id="staffCount">0</span>)</h2>
               <p style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">
                 <strong>Superuser:</strong> System-wide control over all admins &amp; staff &bull;
-                <strong>District Admin:</strong> Full district access + add/delete students &bull;
+                <strong>District Admin:</strong> Full district access + add/delete students &amp; manage staff &bull;
                 <strong>Dispatcher:</strong> Edit routes &amp; map stops &bull;
                 <strong>Driver:</strong> View only
               </p>
             </div>
             <button type="button" class="btn-secondary" onclick="loadStaff()">Reload Staff</button>
+          </div>
+
+          <div class="add-staff-row">
+            <div class="add-staff-field">
+              <label for="newStaffEmail">Staff Email *</label>
+              <input type="email" id="newStaffEmail" placeholder="staff@macon.k12.mo.us" style="width:240px;" />
+            </div>
+            <div class="add-staff-field">
+              <label for="newStaffName">Display Name</label>
+              <input type="text" id="newStaffName" placeholder="Optional name" style="width:185px;" />
+            </div>
+            <div class="add-staff-field">
+              <label for="newStaffRole">Role</label>
+              <select id="newStaffRole">
+                <option value="dispatcher">Dispatcher</option>
+                <option value="driver">Driver (View Only)</option>
+                <option value="district_admin">District Admin</option>
+              </select>
+            </div>
+            <button type="button" id="addStaffBtn" onclick="addStaffMember()">+ Grant Access</button>
           </div>
 
           <div id="staffStatus" style="margin-top: 0.75rem; color: #38bdf8; font-size: 0.9rem;"></div>
@@ -406,6 +429,17 @@
       document.getElementById("rosterSubtitle").textContent = canEditRoutes()
         ? "Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates."
         : "Read-only roster view. Contact a dispatcher or district admin to request route or stop changes.";
+
+      const newRoleSelect = document.getElementById("newStaffRole");
+      const hasSuperOption = Array.from(newRoleSelect.options).some(o => o.value === "superuser");
+      if (isSuperuser() && !hasSuperOption) {
+        const opt = document.createElement("option");
+        opt.value = "superuser";
+        opt.textContent = "Superuser";
+        newRoleSelect.appendChild(opt);
+      } else if (!isSuperuser() && hasSuperOption) {
+        newRoleSelect.remove(Array.from(newRoleSelect.options).findIndex(o => o.value === "superuser"));
+      }
     }
 
     async function unlockPortal() {
@@ -486,6 +520,47 @@
       districtStaffList = data || [];
       statusEl.textContent = "";
       renderStaff();
+    }
+
+    async function addStaffMember() {
+      if (!isAdmin() || !currentDistrict) return;
+      const emailInput = document.getElementById("newStaffEmail");
+      const nameInput = document.getElementById("newStaffName");
+      const roleSelect = document.getElementById("newStaffRole");
+      const btn = document.getElementById("addStaffBtn");
+      const statusEl = document.getElementById("staffStatus");
+
+      const email = emailInput.value.trim();
+      const fullName = nameInput.value.trim();
+      const role = roleSelect.value;
+
+      if (!email) {
+        statusEl.textContent = "Please enter the staff member's email address.";
+        return;
+      }
+
+      btn.disabled = true;
+      statusEl.textContent = "Granting staff access...";
+
+      const { error } = await sb.rpc("add_district_staff", {
+        p_district_id: currentDistrict.id,
+        p_email: email,
+        p_full_name: fullName || null,
+        p_role: role
+      });
+
+      btn.disabled = false;
+
+      if (error) {
+        statusEl.textContent = "Failed to add staff: " + error.message;
+        return;
+      }
+
+      emailInput.value = "";
+      nameInput.value = "";
+      roleSelect.value = "dispatcher";
+      statusEl.textContent = `Access granted to ${email} (${role}).`;
+      await loadStaff();
     }
 
     function renderStaff() {
