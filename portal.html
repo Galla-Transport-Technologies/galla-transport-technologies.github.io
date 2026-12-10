@@ -1687,7 +1687,12 @@
     async function normalizeStopOrders(period, orderedStops) {
       const isPm = period === "PM";
       const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
-      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 997);
+      const numberedStops = orderedStops.filter(st =>
+        st.pointType !== "start" &&
+        st.pointType !== "end" &&
+        Number.isFinite(Number(st.order)) &&
+        Number(st.order) < 997
+      );
 
       for (let i = 0; i < numberedStops.length; i++) {
         const expectedOrder = i + 1;
@@ -1721,7 +1726,12 @@
       const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
 
       const orderedStops = Array.from(currentGroupedStopsMap.values()).sort(comparePointsByOrder);
-      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 997);
+      const numberedStops = orderedStops.filter(st =>
+        st.pointType !== "start" &&
+        st.pointType !== "end" &&
+        Number.isFinite(Number(st.order)) &&
+        Number(st.order) < 997
+      );
       const currentIdx = numberedStops.findIndex(st => st.key === groupKey);
       if (currentIdx === -1) return;
 
@@ -2057,7 +2067,12 @@
 
       currentGroupedStopsMap = stopGroupsMap;
       const groupedStops = Array.from(stopGroupsMap.values()).sort(comparePointsByOrder);
-      const numberedStops = groupedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 997);
+      const numberedStops = groupedStops.filter(st =>
+        st.pointType !== "start" &&
+        st.pointType !== "end" &&
+        Number.isFinite(Number(st.order)) &&
+        Number(st.order) < 997
+      );
       numberedStops.forEach((st, idx) => {
         st.canMoveUp = idx > 0;
         st.canMoveDown = idx < numberedStops.length - 1;
@@ -2110,7 +2125,7 @@
           ? ""
           : `<div style="margin-top:4px;">${stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>")}</div>`;
 
-        const showReorderRow = Number.isFinite(Number(stop.order)) && Number(stop.order) < 997;
+        const showReorderRow = stop.pointType !== "start" && stop.pointType !== "end" && Number.isFinite(Number(stop.order)) && Number(stop.order) < 997;
         const popupHtml = `
           <strong>${escapeHtml(typeTitle)}</strong><br>
           ${escapeHtml(stop.address)}<br>
