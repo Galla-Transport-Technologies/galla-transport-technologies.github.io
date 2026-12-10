@@ -397,9 +397,23 @@
       return JSON.stringify(String(val ?? ""));
     }
 
+    function getPointSortRank(pt) {
+      if (pt.pointType === "start") return 0;
+      if (pt.isWaypoint) return 2;
+      if (pt.pointType === "turnaround") return 3;
+      if (pt.pointType === "end") return 4;
+      return 1;
+    }
+
     function comparePointsByOrder(a, b) {
-      const orderDiff = Number(a.order ?? 999) - Number(b.order ?? 999);
-      if (orderDiff !== 0) return orderDiff;
+      const orderA = Number.isFinite(Number(a.order)) ? Number(a.order) : 999;
+      const orderB = Number.isFinite(Number(b.order)) ? Number(b.order) : 999;
+      if (orderA !== orderB) return orderA - orderB;
+
+      const rankA = getPointSortRank(a);
+      const rankB = getPointSortRank(b);
+      if (rankA !== rankB) return rankA - rankB;
+
       return String(a.key || a.id || "").localeCompare(String(b.key || b.id || ""));
     }
 
@@ -414,7 +428,7 @@
         if (!parseBusList(s[routeCol]).includes(bus)) return;
         if (s[latCol] == null) return;
         const ord = Number(s[orderCol]);
-        if (Number.isFinite(ord) && ord > 0 && ord < 998 && ord > maxOrder) {
+        if (Number.isFinite(ord) && ord > 0 && ord < 997 && ord > maxOrder) {
           maxOrder = ord;
         }
       });
@@ -1306,7 +1320,7 @@
       const pointType = document.getElementById("dropStopType").value;
       const orderRaw = document.getElementById("dropStopOrder").value.trim();
       let orderVal = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Math.trunc(Number(orderRaw)) : null;
-      if (pointType === "turnaround" && orderVal == null && editingStopOriginalIds.length === 0) {
+      if (pointType === "turnaround" && orderVal == null) {
         orderVal = getNextStopOrderForBus(selectedBus, period);
       }
       const labelVal = document.getElementById("dropStopLabel").value.trim();
@@ -1525,7 +1539,7 @@
     async function normalizeStopOrders(period, orderedStops) {
       const isPm = period === "PM";
       const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
-      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 998);
+      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 997);
 
       for (let i = 0; i < numberedStops.length; i++) {
         const expectedOrder = i + 1;
@@ -1559,7 +1573,7 @@
       const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
 
       const orderedStops = Array.from(currentGroupedStopsMap.values()).sort(comparePointsByOrder);
-      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 998);
+      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 997);
       const currentIdx = numberedStops.findIndex(st => st.key === groupKey);
       if (currentIdx === -1) return;
 
@@ -1837,10 +1851,19 @@
                           code.startsWith("END-") ? "end" : "student";
 
         const rawOrder = isPm ? s.pm_stop_order : s.am_stop_order;
-        const defaultOrder = pointType === "start" ? 0 : (pointType === "end" ? 998 : 999);
-        const orderNum = rawOrder != null && Number.isFinite(Number(rawOrder)) ? Number(rawOrder) : defaultOrder;
-        const orderLabel = rawOrder != null && String(rawOrder).trim() !== ""
-          ? String(rawOrder)
+        const parsedOrder = rawOrder != null && String(rawOrder).trim() !== "" && Number.isFinite(Number(rawOrder))
+          ? Number(rawOrder)
+          : null;
+
+        const defaultOrder =
+          pointType === "start" ? 0 :
+          pointType === "end" ? 998 :
+          pointType === "turnaround" ? 997 :
+          999;
+
+        const orderNum = parsedOrder !== null ? parsedOrder : defaultOrder;
+        const orderLabel = parsedOrder !== null
+          ? String(parsedOrder)
           : (pointType === "start" ? "S" : pointType === "turnaround" ? "T" : pointType === "end" ? "E" : "?");
 
         const address = (isPm ? s.pm_address : s.am_address) || "No address listed";
@@ -1873,7 +1896,7 @@
 
       currentGroupedStopsMap = stopGroupsMap;
       const groupedStops = Array.from(stopGroupsMap.values()).sort(comparePointsByOrder);
-      const numberedStops = groupedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 998);
+      const numberedStops = groupedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 997);
       numberedStops.forEach((st, idx) => {
         st.canMoveUp = idx > 0;
         st.canMoveDown = idx < numberedStops.length - 1;
@@ -1926,7 +1949,7 @@
           ? ""
           : `<div style="margin-top:4px;">${stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>")}</div>`;
 
-        const showReorderRow = Number.isFinite(Number(stop.order)) && Number(stop.order) < 998;
+        const showReorderRow = Number.isFinite(Number(stop.order)) && Number(stop.order) < 997;
         const popupHtml = `
           <strong>${escapeHtml(typeTitle)}</strong><br>
           ${escapeHtml(stop.address)}<br>
