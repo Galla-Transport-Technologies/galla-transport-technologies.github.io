@@ -8,8 +8,8 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }
-    .container { max-width: 1100px; margin: 0 auto; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 1.5rem 2rem; }
+    .container { max-width: 1480px; margin: 0 auto; }
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
     .tabs { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
@@ -22,15 +22,20 @@
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:hover:not(:disabled) { background: #1d4ed8; }
     button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
-    .btn-sm { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
+    .btn-sm { padding: 0.3rem 0.6rem; font-size: 0.8rem; }
     .btn-danger { background: #dc2626; }
     .btn-danger:hover { background: #b91c1c; }
     .btn-secondary { background: #475569; }
     .btn-secondary:hover { background: #334155; }
-    .table-wrap { overflow-x: auto; }
+    .table-wrap { overflow-x: auto; position: relative; }
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; }
-    th, td { text-align: left; padding: 0.7rem; border-bottom: 1px solid #334155; white-space: nowrap; }
-    th { color: #94a3b8; font-size: 0.82rem; text-transform: uppercase; }
+    th, td { text-align: left; padding: 0.65rem 0.7rem; border-bottom: 1px solid #334155; white-space: nowrap; }
+    th { color: #94a3b8; font-size: 0.8rem; text-transform: uppercase; }
+    .roster-table th, .roster-table td { padding: 0.5rem 0.55rem; font-size: 0.84rem; }
+    .roster-table td.addr-cell { white-space: normal; min-width: 150px; max-width: 210px; line-height: 1.25; }
+    .roster-table td.gps-cell { font-size: 0.78rem; color: #cbd5e1; }
+    .roster-table th.sticky-col, .roster-table td.sticky-col { position: sticky; left: 0; background: #1e293b; z-index: 2; }
+    .roster-table th.sticky-col-2, .roster-table td.sticky-col-2 { position: sticky; left: 108px; background: #1e293b; z-index: 2; box-shadow: 4px 0 6px -2px rgba(2, 6, 23, 0.55); }
     tr.bus-row { cursor: pointer; transition: background 0.15s; }
     tr.bus-row:hover { background: #273549; }
     tr.bus-row.selected-bus { background: #1e3a8a; border-left: 4px solid #38bdf8; }
@@ -39,7 +44,7 @@
     .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .hidden { display: none !important; }
     .error { color: #f87171; margin-top: 0.5rem; }
-    #routeMap { height: 520px; width: 100%; border-radius: 8px; border: 1px solid #334155; margin-top: 1rem; z-index: 1; }
+    #routeMap { height: 560px; width: 100%; border-radius: 8px; border: 1px solid #334155; margin-top: 1rem; z-index: 1; }
     .stop-pin { background: #2563eb; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.55); cursor: grab; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
     .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
@@ -167,14 +172,13 @@
           <div id="rosterStatus" style="margin-top: 0.75rem; color: #38bdf8; font-size: 0.9rem;"></div>
 
           <div class="table-wrap">
-            <table>
+            <table class="roster-table">
               <thead>
                 <tr>
-                  <th>Actions</th>
-                  <th>Student ID</th>
-                  <th>First Name</th>
-                  <th>Last Name</th>
-                  <th>Grade</th>
+                  <th class="sticky-col" style="min-width:96px;">Actions</th>
+                  <th class="sticky-col-2" style="min-width:140px;">Student</th>
+                  <th>ID</th>
+                  <th>Gr</th>
                   <th>AM Bus</th>
                   <th>AM Stop</th>
                   <th>AM Address</th>
@@ -191,7 +195,7 @@
         </div>
       </div>
 
-      <!-- TAB 3: ROUTING MAP (OpenStreetMap + OSRM Road Routing) -->
+      <!-- TAB 3: ROUTING MAP (OpenStreetMap + Satellite + OSRM Road Routing) -->
       <div id="mapSection" class="hidden">
         <div class="card">
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
@@ -207,6 +211,7 @@
                 <option value="AM">AM Route</option>
                 <option value="PM">PM Route</option>
               </select>
+              <button type="button" id="mapLayerToggleBtn" class="btn-secondary" onclick="toggleMapLayer()">Satellite View</button>
             </div>
           </div>
           <div id="routeMap"></div>
@@ -272,7 +277,11 @@
 
     let routeMapInstance = null;
     let routeLayerGroup = null;
+    let streetBaseLayer = null;
+    let satelliteBaseLayer = null;
+    let isSatelliteView = false;
     let pendingDropLatLng = null;
+    let currentGroupedStopsMap = new Map();
 
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
@@ -558,7 +567,7 @@
 
     /* --- STUDENT ROSTER EDITOR --- */
     function formatGps(lat, lng) {
-      return (lat != null && lng != null) ? `${lat}, ${lng}` : "";
+      return (lat != null && lng != null) ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : "";
     }
 
     function parseGps(gpsStr) {
@@ -596,7 +605,9 @@
             `${s.first_name} ${s.last_name}`.toLowerCase().includes(q) ||
             String(s.student_code || "").toLowerCase().includes(q) ||
             String(s.am_route || "").toLowerCase().includes(q) ||
-            String(s.pm_route || "").toLowerCase().includes(q)
+            String(s.pm_route || "").toLowerCase().includes(q) ||
+            String(s.am_address || "").toLowerCase().includes(q) ||
+            String(s.pm_address || "").toLowerCase().includes(q)
           )
         : allStudents;
 
@@ -605,25 +616,24 @@
       document.getElementById("studentBody").innerHTML = filtered.length
         ? filtered.map(s => `
             <tr>
-              <td>
+              <td class="sticky-col">
                 ${canEditRoutes() ? `<button type="button" class="btn-sm" onclick="openStudentModal('${s.id}')">Edit</button>` : `<span style="color:#64748b;font-size:0.8rem;">View Only</span>`}
                 ${isAdmin() ? `<button type="button" class="btn-sm btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>` : ""}
               </td>
+              <td class="sticky-col-2"><strong>${s.last_name || ""}, ${s.first_name || ""}</strong></td>
               <td>${s.student_code || ""}</td>
-              <td>${s.first_name || ""}</td>
-              <td>${s.last_name || ""}</td>
               <td>${s.grade || ""}</td>
               <td>${s.am_route || ""}</td>
               <td>${s.am_stop_order ?? ""}</td>
-              <td>${s.am_address || ""}</td>
-              <td>${formatGps(s.am_lat, s.am_lng)}</td>
+              <td class="addr-cell">${s.am_address || ""}</td>
+              <td class="gps-cell">${formatGps(s.am_lat, s.am_lng)}</td>
               <td>${s.pm_route || ""}</td>
               <td>${s.pm_stop_order ?? ""}</td>
-              <td>${s.pm_address || ""}</td>
-              <td>${formatGps(s.pm_lat, s.pm_lng)}</td>
+              <td class="addr-cell">${s.pm_address || ""}</td>
+              <td class="gps-cell">${formatGps(s.pm_lat, s.pm_lng)}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="13" style="color:#94a3b8;">No matching students found.</td></tr>`;
+        : `<tr><td colspan="12" style="color:#94a3b8;">No matching students found.</td></tr>`;
     }
 
     function openStudentModal(studentId) {
@@ -740,7 +750,22 @@
       await loadStudents();
     }
 
-    /* --- ROUTING MAP (OpenStreetMap + OSRM Road Routing) --- */
+    /* --- ROUTING MAP (Street + Satellite + OSRM Road Routing) --- */
+    function toggleMapLayer() {
+      if (!routeMapInstance || !streetBaseLayer || !satelliteBaseLayer) return;
+      isSatelliteView = !isSatelliteView;
+
+      if (isSatelliteView) {
+        routeMapInstance.removeLayer(streetBaseLayer);
+        satelliteBaseLayer.addTo(routeMapInstance);
+        document.getElementById("mapLayerToggleBtn").textContent = "Street View";
+      } else {
+        routeMapInstance.removeLayer(satelliteBaseLayer);
+        streetBaseLayer.addTo(routeMapInstance);
+        document.getElementById("mapLayerToggleBtn").textContent = "Satellite View";
+      }
+    }
+
     function initOrRenderMap() {
       const busSelect = document.getElementById("mapBusSelect");
       const currentVal = busSelect.value;
@@ -757,10 +782,38 @@
       if (currentVal && buses.has(currentVal)) busSelect.value = currentVal;
 
       if (!routeMapInstance) {
-        routeMapInstance = L.map("routeMap").setView([39.7422, -92.4727], 12);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        streetBaseLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
           attribution: "&copy; OpenStreetMap contributors"
-        }).addTo(routeMapInstance);
+        });
+
+        satelliteBaseLayer = L.layerGroup([
+          L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+            maxZoom: 19,
+            attribution: "Tiles &copy; Esri"
+          }),
+          L.tileLayer("https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {
+            maxZoom: 19
+          })
+        ]);
+
+        routeMapInstance = L.map("routeMap", {
+          center: [39.7422, -92.4727],
+          zoom: 12,
+          layers: [streetBaseLayer]
+        });
+
+        L.control.layers(
+          { "Street Map": streetBaseLayer, "Satellite + Labels": satelliteBaseLayer },
+          {},
+          { position: "topright" }
+        ).addTo(routeMapInstance);
+
+        routeMapInstance.on("baselayerchange", (e) => {
+          isSatelliteView = e.name === "Satellite + Labels";
+          document.getElementById("mapLayerToggleBtn").textContent = isSatelliteView ? "Street View" : "Satellite View";
+        });
+
         routeLayerGroup = L.layerGroup().addTo(routeMapInstance);
 
         routeMapInstance.on("click", (e) => {
@@ -870,6 +923,39 @@
       document.getElementById("mapSummary").textContent = `Assigned ${savedCount} rider(s) to ${patch.am_lat ?? patch.pm_lat}, ${patch.am_lng ?? patch.pm_lng}.`;
     }
 
+    async function removeStopGroup(groupKey) {
+      if (!canEditRoutes()) return;
+      const stop = currentGroupedStopsMap.get(groupKey);
+      if (!stop) return;
+
+      const period = document.getElementById("mapPeriodSelect").value;
+      const isPm = period === "PM";
+      const studentIds = stop.students.map(st => st.id);
+
+      if (!confirm(`Remove Stop ${stop.orderLabel} (${studentIds.length} rider(s)) from the ${period} map? This clears their ${period} stop GPS and order without deleting the students.`)) {
+        return;
+      }
+
+      const patch = isPm
+        ? { pm_lat: null, pm_lng: null, pm_stop_order: null, updated_at: new Date().toISOString() }
+        : { am_lat: null, am_lng: null, am_stop_order: null, updated_at: new Date().toISOString() };
+
+      const { error } = await sb.from("students").update(patch).in("id", studentIds);
+      if (error) {
+        document.getElementById("mapSummary").textContent = "Failed to remove stop: " + error.message;
+        return;
+      }
+
+      allStudents.forEach(item => {
+        if (studentIds.includes(item.id)) Object.assign(item, patch);
+      });
+
+      renderStudents();
+      renderRouteMap();
+      document.getElementById("mapSummary").textContent =
+        `Removed Stop ${stop.orderLabel} (${studentIds.length} rider(s) cleared).`;
+    }
+
     async function drawRoadRoute(stopsWithCoords) {
       if (stopsWithCoords.length < 2) return;
 
@@ -940,11 +1026,12 @@
         });
       });
 
+      currentGroupedStopsMap = stopGroupsMap;
       const groupedStops = Array.from(stopGroupsMap.values()).sort((a, b) => a.order - b.order);
 
       document.getElementById("mapSummary").textContent = selectedBus
         ? (editable
-            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s). Click map to add stop; drag pin to move.`
+            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s). Click map to add stop; click pin to remove; drag to move.`
             : `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s) (View Only).`)
         : "Select a bus and period to plot ordered stops along roads.";
 
@@ -961,11 +1048,17 @@
         });
 
         const riderNamesHtml = stop.students.map(st => `• ${st.name}`).join("<br>");
+        const safeKey = stop.key.replace(/'/g, "\\'");
         const popupHtml = `
           <strong>Stop ${stop.orderLabel} (${stop.students.length} rider${stop.students.length === 1 ? "" : "s"})</strong><br>
           ${stop.address}<br>
           <div style="margin-top:4px;">${riderNamesHtml}</div>
-          ${editable ? "<em>Drag pin to move stop</em>" : ""}
+          ${editable ? `
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+              <em>Drag pin to move stop</em>
+              <button type="button" class="btn-sm btn-danger" onclick="removeStopGroup('${safeKey}')">Remove Stop</button>
+            </div>
+          ` : ""}
         `;
 
         const marker = L.marker(pos, { icon, draggable: editable })
