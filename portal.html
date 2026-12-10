@@ -1833,6 +1833,55 @@
       document.getElementById("mapSummary").textContent = "Removed route adjustment point.";
     }
 
+    function bearingDeg(a, b) {
+      const lat1 = (a.lat * Math.PI) / 180;
+      const lat2 = (b.lat * Math.PI) / 180;
+      const dLon = ((b.lng - a.lng) * Math.PI) / 180;
+      const y = Math.sin(dLon) * Math.cos(lat2);
+      const x =
+        Math.cos(lat1) * Math.sin(lat2) -
+        Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+      return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    }
+
+    function angleDiffDeg(b1, b2) {
+      const diff = Math.abs(b1 - b2) % 360;
+      return diff > 180 ? 360 - diff : diff;
+    }
+
+    function buildTurnaroundForcedWaypoints(stopsWithCoords) {
+      const expanded = [];
+      for (let i = 0; i < stopsWithCoords.length; i++) {
+        const curr = stopsWithCoords[i];
+        expanded.push(curr);
+
+        if (curr.pointType === "turnaround" && i > 0 && i < stopsWithCoords.length - 1) {
+          const prev = stopsWithCoords[i - 1];
+          const next = stopsWithCoords[i + 1];
+          const incomingBearing = bearingDeg(prev, curr);
+          const outgoingBearing = bearingDeg(curr, next);
+
+          if (angleDiffDeg(incomingBearing, outgoingBearing) < 135) {
+            const reverseBearingRad = (((incomingBearing + 180) % 360) * Math.PI) / 180;
+            const meters = 15;
+            const dLat = (meters * Math.cos(reverseBearingRad)) / 111320;
+            const dLng =
+              (meters * Math.sin(reverseBearingRad)) /
+              (111320 * Math.cos((curr.lat * Math.PI) / 180));
+
+            expanded.push({
+              ...curr,
+              id: `${curr.id || "turn"}_180_nudge`,
+              lat: Number((curr.lat + dLat).toFixed(6)),
+              lng: Number((curr.lng + dLng).toFixed(6)),
+              isTurnaroundNudge: true
+            });
+          }
+        }
+      }
+      return expanded;
+    }
+
     async function fetchOsrmLeg(ptA, ptB) {
       const coordsParam = `${ptA.lng},${ptA.lat};${ptB.lng},${ptB.lat}`;
       const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
@@ -1848,49 +1897,62 @@
       if (stopsWithCoords.length < 2) return;
 
       const { editable = false, orderedPoints = stopsWithCoords, onLineDragEnd = null } = options;
+      const routedPoints = buildTurnaroundForcedWaypoints(stopsWithCoords);
+
       let polyline = null;
       let usedRoadRouting = false;
 
       try {
-        const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
-        const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
-        const res = await fetch(url);
-        const json = await res.json();
-
-        if (json.code === "Ok" && json.routes && json.routes[0]) {
-          const roadLatLngs = json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-          polyline = L.polyline(roadLatLngs, { color: "#38bdf8", weight: 5, opacity: 0.9 }).addTo(routeLayerGroup);
-          usedRoadRouting = true;
-        } else {
-          console.warn("OSRM full route status:", json.code, json.message || "");
-          const combinedLatLngs = [];
-          for (let i = 0; i < stopsWithCoords.length - 1; i++) {
-            const legCoords = await fetchOsrmLeg(stopsWithCoords[i], stopsWithCoords[i + 1]);
-            if (legCoords && legCoords.length > 0) {
-              if (combinedLatLngs.length > 0) legCoords.shift();
-              combinedLatLngs.push(...legCoords);
-            } else {
-              if (combinedLatLngs.length === 0) combinedLatLngs.push([stopsWithCoords[i].lat, stopsWithCoords[i].lng]);
-              combinedLatLngs.push([stopsWithCoords[i + 1].lat, stopsWithCoords[i + 1].lng]);
+        const combinedLatLngs = [];
+        for (let i = 0; i < routedPoints.length - 1; i++) {
+          const legCoords = await fetchOsrmLeg(routedPoints[i], routedPoints[i + 1]);
+          if (legCoords && legCoords.length > 0) {
+            if (combinedLatLngs.length > 0) legCoords.shift();
+            combinedLatLngs.push(...legCoords);
+          } else {
+            if (combinedLatLngs.length === 0) {
+              combinedLatLngs.push([routedPoints[i].lat, routedPoints[i].lng]);
             }
-          }
-          if (combinedLatLngs.length >= 2) {
-            polyline = L.polyline(combinedLatLngs, { color: "#38bdf8", weight: 5, opacity: 0.9 }).addTo(routeLayerGroup);
-            usedRoadRouting = true;
+            combinedLatLngs.push([routedPoints[i + 1].lat, routedPoints[i + 1].lng]);
           }
         }
+
+        if (combinedLatLngs.length >= 2) {
+          polyline = L.polyline(combinedLatLngs, {
+            color: "#38bdf8",
+            weight: 5,
+            opacity: 0.9
+          }).addTo(routeLayerGroup);
+          usedRoadRouting = true;
+        }
       } catch (err) {
-        console.warn("OSRM fallback to direct segments:", err);
+        console.warn("OSRM leg routing fallback to direct segments:", err);
       }
 
       if (!polyline) {
-        const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
+        const fallbackLatLngs = routedPoints.map(s => [s.lat, s.lng]);
         polyline = L.polyline(fallbackLatLngs, {
           color: "#f59e0b",
           weight: 4,
           dashArray: "6,6",
           opacity: 0.85
         }).addTo(routeLayerGroup);
+      }
+
+      for (let i = 0; i < stopsWithCoords.length; i++) {
+        const pt = stopsWithCoords[i];
+        if (pt.pointType === "turnaround") {
+          const neighbor = stopsWithCoords[i - 1] || stopsWithCoords[i + 1];
+          if (neighbor) {
+            L.polyline(
+              [
+                [neighbor.lat, neighbor.lng],
+                [pt.lat, pt.lng]
+              ],
+              { color: "#f59e0b", weight: 3, dashArray: "5,6", opacity: 0.85 }
+            ).addTo(routeLayerGroup);
+          }
+        }
       }
 
       if (!usedRoadRouting && routeMapInstance) {
