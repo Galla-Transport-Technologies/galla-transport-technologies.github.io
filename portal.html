@@ -869,18 +869,32 @@
       const statusEl = document.getElementById("rosterStatus");
       statusEl.textContent = "Loading student roster...";
 
-      const { data, error } = await sb
-        .from("students")
-        .select("*")
-        .eq("active", true)
-        .order("last_name", { ascending: true });
+      const pageSize = 1000;
+      let from = 0;
+      let fetched = [];
 
-      if (error) {
-        statusEl.textContent = "Error loading roster: " + error.message;
-        return;
+      while (true) {
+        const { data, error } = await sb
+          .from("students")
+          .select("*")
+          .eq("active", true)
+          .order("last_name", { ascending: true })
+          .order("first_name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + pageSize - 1);
+
+        if (error) {
+          statusEl.textContent = "Error loading roster: " + error.message;
+          return;
+        }
+
+        const rows = data || [];
+        fetched = fetched.concat(rows);
+        if (rows.length < pageSize) break;
+        from += pageSize;
       }
 
-      allStudents = data || [];
+      allStudents = fetched;
       statusEl.textContent = "";
       renderStudents();
     }
