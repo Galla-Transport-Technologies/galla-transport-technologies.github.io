@@ -1623,6 +1623,39 @@
       const isPm = period === "PM";
       const studentIds = stop.students.map(st => st.id);
 
+      const isRouteMarker = stop.pointType !== "student" || stop.students.some(st =>
+        String(st.student_code || "").startsWith("START-") ||
+        String(st.student_code || "").startsWith("TURN-") ||
+        String(st.student_code || "").startsWith("END-")
+      );
+
+      if (isRouteMarker) {
+        const markerLabel = stop.pointType === "start" ? "Start Point" :
+                            stop.pointType === "turnaround" ? "Turnaround" :
+                            stop.pointType === "end" ? "End Point" :
+                            `Stop ${stop.orderLabel}`;
+        if (!confirm(`Permanently delete ${markerLabel} from the ${period} route?`)) {
+          return;
+        }
+
+        const { error } = await sb
+          .from("students")
+          .delete()
+          .eq("district_id", currentDistrict.id)
+          .in("id", studentIds);
+
+        if (error) {
+          document.getElementById("mapSummary").textContent = "Failed to delete route point: " + error.message;
+          return;
+        }
+
+        allStudents = allStudents.filter(item => !studentIds.includes(item.id));
+        renderStudents();
+        await renderRouteMap({ skipFitBounds: true });
+        document.getElementById("mapSummary").textContent = `Deleted ${markerLabel}.`;
+        return;
+      }
+
       if (!confirm(`Remove Stop ${stop.orderLabel} (${studentIds.length} rider(s)) from the ${period} map? This clears their ${period} stop GPS and order without deleting the students.`)) {
         return;
       }
@@ -1646,7 +1679,7 @@
       });
 
       renderStudents();
-      renderRouteMap();
+      renderRouteMap({ skipFitBounds: true });
       document.getElementById("mapSummary").textContent =
         `Removed Stop ${stop.orderLabel} (${studentIds.length} rider(s) cleared).`;
     }
