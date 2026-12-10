@@ -278,7 +278,7 @@
     </div>
   </div>
 
- <!-- DROP / EDIT STOP & ASSIGN STUDENTS MODAL -->
+  <!-- DROP / EDIT STOP & ASSIGN STUDENTS MODAL -->
   <div id="dropStopModal" class="modal-backdrop hidden">
     <div class="modal">
       <h2 id="dropStopModalTitle" style="margin-top:0;">Assign Stop Location</h2>
@@ -572,7 +572,7 @@
       await loadStaff();
     }
 
-  function renderStaff() {
+    function renderStaff() {
       const visibleStaff = isSuperuser()
         ? districtStaffList
         : districtStaffList.filter(u => u.role !== "superuser");
@@ -610,6 +610,7 @@
           }).join("")
         : `<tr><td colspan="4" style="color:#94a3b8;">No staff accounts linked to this district yet.</td></tr>`;
     }
+
     async function saveStaffMember(userId) {
       if (!isAdmin() || !currentDistrict) return;
       const statusEl = document.getElementById("staffStatus");
@@ -1123,7 +1124,7 @@
       openDropStopModal(stop.lat, stop.lng, stop);
     }
 
-function toggleStopTypeFields() {
+    function toggleStopTypeFields() {
       const pointType = document.getElementById("dropStopType").value;
       const ridersGroup = document.getElementById("dropStopRidersGroup");
       const labelInput = document.getElementById("dropStopLabel");
@@ -1345,71 +1346,6 @@ function toggleStopTypeFields() {
         : `Cleared all riders from stop at ${savedLat}, ${savedLng}.`;
     }
 
-      const period = document.getElementById("mapPeriodSelect").value;
-      const isPm = period === "PM";
-      const orderRaw = document.getElementById("dropStopOrder").value.trim();
-      const orderVal = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Math.trunc(Number(orderRaw)) : null;
-      const labelVal = document.getElementById("dropStopLabel").value.trim();
-
-      btn.disabled = true;
-
-      if (removedIds.length > 0) {
-        const clearPatch = isPm
-          ? { pm_lat: null, pm_lng: null, pm_stop_order: null, updated_at: new Date().toISOString() }
-          : { am_lat: null, am_lng: null, am_stop_order: null, updated_at: new Date().toISOString() };
-
-        const { error: remErr } = await sb.from("students").update(clearPatch).in("id", removedIds);
-        if (remErr) {
-          btn.disabled = false;
-          errEl.textContent = "Failed to unassign removed riders: " + remErr.message;
-          return;
-        }
-        allStudents.forEach(s => {
-          if (removedIds.includes(s.id)) Object.assign(s, clearPatch);
-        });
-      }
-
-      if (selectedIds.length > 0) {
-        const patch = isPm
-          ? {
-              pm_lat: pendingDropLatLng.lat,
-              pm_lng: pendingDropLatLng.lng,
-              pm_stop_order: orderVal,
-              ...(labelVal ? { pm_address: labelVal } : {}),
-              updated_at: new Date().toISOString()
-            }
-          : {
-              am_lat: pendingDropLatLng.lat,
-              am_lng: pendingDropLatLng.lng,
-              am_stop_order: orderVal,
-              ...(labelVal ? { am_address: labelVal } : {}),
-              updated_at: new Date().toISOString()
-            };
-
-        const { error } = await sb.from("students").update(patch).in("id", selectedIds);
-        if (error) {
-          btn.disabled = false;
-          errEl.textContent = "Failed to save stop: " + error.message;
-          return;
-        }
-
-        allStudents.forEach(s => {
-          if (selectedIds.includes(s.id)) Object.assign(s, patch);
-        });
-      }
-
-      btn.disabled = false;
-      const savedCount = selectedIds.length;
-      const savedLat = pendingDropLatLng.lat;
-      const savedLng = pendingDropLatLng.lng;
-      closeDropStopModal();
-      renderStudents();
-      renderRouteMap();
-      document.getElementById("mapSummary").textContent = savedCount > 0
-        ? `Saved stop at ${savedLat}, ${savedLng} (${savedCount} rider(s) assigned).`
-        : `Cleared all riders from stop at ${savedLat}, ${savedLng}.`;
-    }
-
     async function removeStopGroup(groupKey) {
       if (!canEditRoutes()) return;
       const stop = currentGroupedStopsMap.get(groupKey);
@@ -1465,7 +1401,7 @@ function toggleStopTypeFields() {
       L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 3, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
     }
 
- async function renderRouteMap() {
+    async function renderRouteMap() {
       if (!routeMapInstance || !routeLayerGroup) return;
       routeLayerGroup.clearLayers();
 
