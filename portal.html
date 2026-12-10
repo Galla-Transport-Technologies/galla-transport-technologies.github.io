@@ -1227,6 +1227,47 @@
         return;
       }
 
+      if (pointType === "student" && editingStopOriginalIds.length === 0) {
+        const previewIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value);
+        if (previewIds.length === 0) {
+          errEl.textContent = "Select at least one student to assign to this stop.";
+          return;
+        }
+      }
+
+      btn.disabled = true;
+
+      if (orderVal != null && editingStopOriginalIds.length === 0) {
+        const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
+        const routeCol = isPm ? "pm_route" : "am_route";
+        const latCol = isPm ? "pm_lat" : "am_lat";
+
+        const rowsToShift = allStudents.filter(s => {
+          if (!parseBusList(s[routeCol]).includes(selectedBus)) return false;
+          if (s[latCol] == null) return false;
+          const ord = Number(s[orderCol]);
+          return Number.isFinite(ord) && ord >= orderVal;
+        });
+
+        for (const row of rowsToShift) {
+          const nextOrder = Number(row[orderCol]) + 1;
+          const shiftPatch = {
+            [orderCol]: nextOrder,
+            updated_at: new Date().toISOString()
+          };
+          const { error: shiftErr } = await sb
+            .from("students")
+            .update(shiftPatch)
+            .eq("id", row.id);
+          if (shiftErr) {
+            btn.disabled = false;
+            errEl.textContent = "Failed to reorder existing stops: " + shiftErr.message;
+            return;
+          }
+          Object.assign(row, shiftPatch);
+        }
+      }
+
       if (pointType !== "student" && editingStopOriginalIds.length === 0) {
         const prefixMap = { start: "START", turnaround: "TURN", end: "END" };
         const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
@@ -1255,7 +1296,6 @@
           updated_at: new Date().toISOString()
         };
 
-        btn.disabled = true;
         const { data: inserted, error: insErr } = await sb
           .from("students")
           .insert(rowPayload)
@@ -1283,11 +1323,10 @@
       const removedIds = editingStopOriginalIds.filter(id => !selectedIds.includes(id));
 
       if (selectedIds.length === 0 && removedIds.length === 0) {
+        btn.disabled = false;
         errEl.textContent = "Select at least one student to assign to this stop.";
         return;
       }
-
-      btn.disabled = true;
 
       if (removedIds.length > 0) {
         const clearPatch = isPm
