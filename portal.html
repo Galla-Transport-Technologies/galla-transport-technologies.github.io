@@ -46,6 +46,15 @@
     .error { color: #f87171; margin-top: 0.5rem; }
     #routeMap { height: 560px; width: 100%; border-radius: 8px; border: 1px solid #334155; margin-top: 1rem; z-index: 1; }
     .stop-pin { background: #2563eb; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.55); cursor: grab; }
+    .via-pin {
+      background: #f59e0b;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      width: 14px;
+      height: 14px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+      cursor: grab;
+    }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
     .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
     .field-group { margin-bottom: 0.9rem; }
@@ -351,6 +360,7 @@
     let isSatelliteView = false;
     let pendingDropLatLng = null;
     let editingStopOriginalIds = [];
+    let editingStopOriginalOrder = null;
     let currentGroupedStopsMap = new Map();
 
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
@@ -379,7 +389,18 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function jsStringLiteral(val) {
+      return JSON.stringify(String(val ?? ""));
+    }
+
+    function comparePointsByOrder(a, b) {
+      const orderDiff = Number(a.order ?? 999) - Number(b.order ?? 999);
+      if (orderDiff !== 0) return orderDiff;
+      return String(a.key || a.id || "").localeCompare(String(b.key || b.id || ""));
     }
 
     /* --- AUTHENTICATION & ROLES --- */
@@ -387,6 +408,7 @@
       const { data: { session } } = await sb.auth.getSession();
       if (!session) {
         currentSessionUserId = null;
+        currentDistrict = null;
         currentUserRole = null;
         document.getElementById("authCard").classList.remove("hidden");
         document.getElementById("portalMain").classList.add("hidden");
@@ -396,8 +418,6 @@
       }
 
       currentSessionUserId = session.user.id;
-      document.getElementById("authCard").classList.add("hidden");
-      document.getElementById("portalMain").classList.remove("hidden");
       document.getElementById("signOutBtn").classList.remove("hidden");
 
       const { data: membership, error: roleErr } = await sb
@@ -407,9 +427,17 @@
         .single();
 
       if (roleErr || !membership || !membership.districts) {
+        currentDistrict = null;
+        currentUserRole = null;
+        document.getElementById("portalMain").classList.add("hidden");
+        document.getElementById("authCard").classList.remove("hidden");
+        document.getElementById("authError").textContent = "No active district role is linked to this account.";
         document.getElementById("districtSubtitle").textContent = "No district linked to this account.";
         return;
       }
+
+      document.getElementById("authCard").classList.add("hidden");
+      document.getElementById("portalMain").classList.remove("hidden");
 
       currentDistrict = membership.districts;
       currentUserRole = membership.role;
@@ -586,15 +614,16 @@
             const canModifyTarget = isSuperuser() || !targetIsSuperuser;
             const showSuperuserOption = isSuperuser() || targetIsSuperuser;
             const canRevokeTarget = !isSelf && (isSuperuser() || (!targetIsSuperuser && !targetIsAdmin));
+            const safeUid = escapeHtml(u.user_id);
 
             return `
               <tr>
                 <td><strong>${escapeHtml(u.email)}</strong> ${isSelf ? '<span style="color:#38bdf8;font-size:0.8rem;">(You)</span>' : ""}</td>
                 <td>
-                  <input type="text" id="staff_name_${u.user_id}" value="${escapeHtml(u.full_name || "")}" placeholder="Optional display name" style="padding:0.4rem 0.6rem;font-size:0.88rem;width:210px;" ${canModifyTarget ? "" : "disabled"} />
+                  <input type="text" id="staff_name_${safeUid}" value="${escapeHtml(u.full_name || "")}" placeholder="Optional display name" style="padding:0.4rem 0.6rem;font-size:0.88rem;width:210px;" ${canModifyTarget ? "" : "disabled"} />
                 </td>
                 <td>
-                  <select id="staff_role_${u.user_id}" style="padding:0.4rem 0.6rem;font-size:0.88rem;" ${canModifyTarget ? "" : "disabled"}>
+                  <select id="staff_role_${safeUid}" style="padding:0.4rem 0.6rem;font-size:0.88rem;" ${canModifyTarget ? "" : "disabled"}>
                     ${showSuperuserOption ? `<option value="superuser" ${u.role === "superuser" ? "selected" : ""}>Superuser</option>` : ""}
                     <option value="district_admin" ${u.role === "district_admin" ? "selected" : ""}>District Admin</option>
                     <option value="dispatcher" ${u.role === "dispatcher" ? "selected" : ""}>Dispatcher</option>
@@ -602,8 +631,8 @@
                   </select>
                 </td>
                 <td>
-                  ${canModifyTarget ? `<button type="button" class="btn-sm" onclick="saveStaffMember('${u.user_id}')">Save</button>` : `<span style="color:#64748b;font-size:0.8rem;">Protected</span>`}
-                  ${canRevokeTarget ? `<button type="button" class="btn-sm btn-danger" onclick="removeStaffMember('${u.user_id}', '${escapeHtml(u.email).replace(/'/g, "\\'")}')">Revoke Access</button>` : ""}
+                  ${canModifyTarget ? `<button type="button" class="btn-sm" onclick='saveStaffMember(${jsStringLiteral(u.user_id)})'>Save</button>` : `<span style="color:#64748b;font-size:0.8rem;">Protected</span>`}
+                  ${canRevokeTarget ? `<button type="button" class="btn-sm btn-danger" onclick='removeStaffMember(${jsStringLiteral(u.user_id)}, ${jsStringLiteral(u.email)})'>Revoke Access</button>` : ""}
                 </td>
               </tr>
             `;
@@ -714,17 +743,16 @@
         ? busSummariesList.map(b => {
             const busVal = String(b.bus || "-");
             const isSelected = selectedBusFilter === busVal;
-            const safeBus = busVal.replace(/'/g, "\\'");
             return `
-              <tr class="bus-row ${isSelected ? "selected-bus" : ""}" onclick="selectBus('${safeBus}')">
-                <td><strong>Bus ${busVal}</strong></td>
-                <td>${b.device || "-"}</td>
-                <td>${b.uniqueScans || 0}</td>
-                <td>${b.lastActive || "-"}</td>
+              <tr class="bus-row ${isSelected ? "selected-bus" : ""}" onclick='selectBus(${jsStringLiteral(busVal)})'>
+                <td><strong>Bus ${escapeHtml(busVal)}</strong></td>
+                <td>${escapeHtml(b.device || "-")}</td>
+                <td>${escapeHtml(b.uniqueScans || 0)}</td>
+                <td>${escapeHtml(b.lastActive || "-")}</td>
               </tr>
             `;
           }).join("")
-        : `<tr><td colspan="4" style="color:#94a3b8;">No bus activity recorded for ${currentDateLabel}.</td></tr>`;
+        : `<tr><td colspan="4" style="color:#94a3b8;">No bus activity recorded for ${escapeHtml(currentDateLabel)}.</td></tr>`;
     }
 
     /* --- DAILY LOGS --- */
@@ -770,28 +798,34 @@
       document.getElementById("scanTable").innerHTML = pageRows.length
         ? pageRows.map(s => `
             <tr>
-              <td>${new Date(s.time).toLocaleTimeString()}</td>
-              <td>${s.student || "-"}</td>
-              <td>${s.event || "-"}</td>
-              <td>${s.period || "-"}</td>
-              <td>${s.bus || "-"}</td>
+              <td>${escapeHtml(new Date(s.time).toLocaleTimeString())}</td>
+              <td>${escapeHtml(s.student || "-")}</td>
+              <td>${escapeHtml(s.event || "-")}</td>
+              <td>${escapeHtml(s.period || "-")}</td>
+              <td>${escapeHtml(s.bus || "-")}</td>
             </tr>
           `).join("")
-        : `<tr><td colspan="5" style="color:#94a3b8;">No matching student scans found for ${currentDateLabel}.</td></tr>`;
+        : `<tr><td colspan="5" style="color:#94a3b8;">No matching student scans found for ${escapeHtml(currentDateLabel)}.</td></tr>`;
     }
 
     async function loadDashboard() {
+      if (!currentDistrict) return;
       const selectedDate = document.getElementById("datePicker").value;
+      if (!selectedDate) return;
       const startOfDay = new Date(`${selectedDate}T00:00:00`).toISOString();
       const endOfDay = new Date(`${selectedDate}T23:59:59.999`).toISOString();
 
       const [{ data: logs, error: logsErr }, { data: devices }] = await Promise.all([
         sb.from("ride_logs")
           .select("id, bus_number, period, event_type, scanned_at, student_id, device_id, students(first_name, last_name, student_code)")
+          .eq("district_id", currentDistrict.id)
           .gte("scanned_at", startOfDay)
           .lte("scanned_at", endOfDay)
           .order("scanned_at", { ascending: false }),
-        sb.from("bus_devices").select("id, device_label, bus_number, last_seen_at").eq("revoked", false)
+        sb.from("bus_devices")
+          .select("id, device_label, bus_number, last_seen_at")
+          .eq("district_id", currentDistrict.id)
+          .eq("revoked", false)
       ]);
 
       if (logsErr) {
@@ -854,7 +888,9 @@
 
     /* --- STUDENT ROSTER EDITOR --- */
     function formatGps(lat, lng) {
-      return (lat != null && lng != null) ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}` : "";
+      return (lat != null && lng != null && Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)))
+        ? `${Number(lat).toFixed(5)}, ${Number(lng).toFixed(5)}`
+        : "";
     }
 
     function parseGps(gpsStr) {
@@ -862,10 +898,13 @@
       if (parts.length !== 2 || parts[0] === "" || parts[1] === "") return { lat: null, lng: null };
       const lat = Number(parts[0]);
       const lng = Number(parts[1]);
-      return (Number.isFinite(lat) && Number.isFinite(lng)) ? { lat, lng } : { lat: null, lng: null };
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { lat: null, lng: null };
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return { lat: null, lng: null };
+      return { lat, lng };
     }
 
     async function loadStudents() {
+      if (!currentDistrict) return;
       const statusEl = document.getElementById("rosterStatus");
       statusEl.textContent = "Loading student roster...";
 
@@ -877,6 +916,7 @@
         const { data, error } = await sb
           .from("students")
           .select("*")
+          .eq("district_id", currentDistrict.id)
           .eq("active", true)
           .order("last_name", { ascending: true })
           .order("first_name", { ascending: true })
@@ -918,20 +958,20 @@
         ? filtered.map(s => `
             <tr>
               <td class="sticky-col">
-                ${canEditRoutes() ? `<button type="button" class="btn-sm" onclick="openStudentModal('${s.id}')">Edit</button>` : `<span style="color:#64748b;font-size:0.8rem;">View Only</span>`}
-                ${isAdmin() ? `<button type="button" class="btn-sm btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>` : ""}
+                ${canEditRoutes() ? `<button type="button" class="btn-sm" onclick='openStudentModal(${jsStringLiteral(s.id)})'>Edit</button>` : `<span style="color:#64748b;font-size:0.8rem;">View Only</span>`}
+                ${isAdmin() ? `<button type="button" class="btn-sm btn-danger" onclick='deleteStudent(${jsStringLiteral(s.id)})'>Delete</button>` : ""}
               </td>
-              <td class="sticky-col-2"><strong>${s.last_name || ""}, ${s.first_name || ""}</strong></td>
-              <td>${s.student_code || ""}</td>
-              <td>${s.grade || ""}</td>
-              <td>${s.am_route || ""}</td>
-              <td>${s.am_stop_order ?? ""}</td>
-              <td class="addr-cell">${s.am_address || ""}</td>
-              <td class="gps-cell">${formatGps(s.am_lat, s.am_lng)}</td>
-              <td>${s.pm_route || ""}</td>
-              <td>${s.pm_stop_order ?? ""}</td>
-              <td class="addr-cell">${s.pm_address || ""}</td>
-              <td class="gps-cell">${formatGps(s.pm_lat, s.pm_lng)}</td>
+              <td class="sticky-col-2"><strong>${escapeHtml(s.last_name || "")}, ${escapeHtml(s.first_name || "")}</strong></td>
+              <td>${escapeHtml(s.student_code || "")}</td>
+              <td>${escapeHtml(s.grade || "")}</td>
+              <td>${escapeHtml(s.am_route || "")}</td>
+              <td>${escapeHtml(s.am_stop_order ?? "")}</td>
+              <td class="addr-cell">${escapeHtml(s.am_address || "")}</td>
+              <td class="gps-cell">${escapeHtml(formatGps(s.am_lat, s.am_lng))}</td>
+              <td>${escapeHtml(s.pm_route || "")}</td>
+              <td>${escapeHtml(s.pm_stop_order ?? "")}</td>
+              <td class="addr-cell">${escapeHtml(s.pm_address || "")}</td>
+              <td class="gps-cell">${escapeHtml(formatGps(s.pm_lat, s.pm_lng))}</td>
             </tr>
           `).join("")
         : `<tr><td colspan="12" style="color:#94a3b8;">No matching students found.</td></tr>`;
@@ -963,8 +1003,8 @@
 
       document.getElementById("modalFields").innerHTML = fields.map(f => `
         <div class="field-group">
-          <label>${f.label}</label>
-          <input type="text" id="${f.id}" value="${String(f.val).replace(/"/g, "&quot;")}" />
+          <label>${escapeHtml(f.label)}</label>
+          <input type="text" id="${escapeHtml(f.id)}" value="${escapeHtml(f.val)}" />
         </div>
       `).join("");
 
@@ -1021,7 +1061,7 @@
 
       btn.disabled = true;
       const query = editingStudentId
-        ? sb.from("students").update(payload).eq("id", editingStudentId)
+        ? sb.from("students").update(payload).eq("district_id", currentDistrict.id).eq("id", editingStudentId)
         : sb.from("students").insert(payload);
 
       const { error } = await query;
@@ -1038,12 +1078,17 @@
     }
 
     async function deleteStudent(studentId) {
-      if (!isAdmin()) return;
+      if (!isAdmin() || !currentDistrict) return;
       const s = allStudents.find(item => item.id === studentId);
       const label = s ? `${s.first_name} ${s.last_name}` : "this student";
       if (!confirm(`Remove ${label} from the active roster?`)) return;
 
-      const { error } = await sb.from("students").update({ active: false }).eq("id", studentId);
+      const { error } = await sb
+        .from("students")
+        .update({ active: false })
+        .eq("district_id", currentDistrict.id)
+        .eq("id", studentId);
+
       if (error) {
         document.getElementById("rosterStatus").textContent = "Remove failed: " + error.message;
         return;
@@ -1078,7 +1123,7 @@
 
       const sortedBuses = Array.from(buses).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
       busSelect.innerHTML = sortedBuses.length
-        ? sortedBuses.map(b => `<option value="${b}">Bus ${b}</option>`).join("")
+        ? sortedBuses.map(b => `<option value="${escapeHtml(b)}">Bus ${escapeHtml(b)}</option>`).join("")
         : `<option value="">No Buses Yet</option>`;
       if (currentVal && buses.has(currentVal)) busSelect.value = currentVal;
 
@@ -1165,6 +1210,7 @@
 
       pendingDropLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
       editingStopOriginalIds = existingStop ? existingStop.students.map(st => st.id) : [];
+      editingStopOriginalOrder = existingStop && existingStop.order !== 999 ? existingStop.order : null;
 
       const typeSelect = document.getElementById("dropStopType");
       const matchedPoint = existingStop?.students?.find(st =>
@@ -1182,7 +1228,7 @@
       document.getElementById("dropStopCoords").textContent =
         `Bus ${selectedBus} (${period}) — Pin: ${pendingDropLatLng.lat}, ${pendingDropLatLng.lng}`;
       document.getElementById("dropStopOrder").value =
-        existingStop && existingStop.order !== 999 ? existingStop.order : "";
+        editingStopOriginalOrder != null ? editingStopOriginalOrder : "";
       document.getElementById("dropStopLabel").value =
         existingStop && existingStop.address !== "No address listed" ? existingStop.address : "";
       document.getElementById("dropStopError").textContent = "";
@@ -1205,12 +1251,12 @@
               : (hasCoords ? `Stop ${curOrder ?? "?"}` : "No GPS yet");
             return `
               <label style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0.25rem;cursor:pointer;color:#f8fafc;">
-                <input type="checkbox" class="drop-rider-cb" value="${s.id}" ${isChecked ? "checked" : ""} style="width:auto;" />
-                <span>${s.first_name} ${s.last_name} <span style="color:#94a3b8;font-size:0.8rem;">(${badge})</span></span>
+                <input type="checkbox" class="drop-rider-cb" value="${escapeHtml(s.id)}" ${isChecked ? "checked" : ""} style="width:auto;" />
+                <span>${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)} <span style="color:#94a3b8;font-size:0.8rem;">(${escapeHtml(badge)})</span></span>
               </label>
             `;
           }).join("")
-        : `<div style="color:#94a3b8;padding:0.5rem;">No riders assigned to Bus ${selectedBus} (${period}).</div>`;
+        : `<div style="color:#94a3b8;padding:0.5rem;">No riders assigned to Bus ${escapeHtml(selectedBus)} (${escapeHtml(period)}).</div>`;
 
       document.getElementById("dropStopModal").classList.remove("hidden");
     }
@@ -1220,6 +1266,7 @@
       document.getElementById("dropStopType").disabled = false;
       pendingDropLatLng = null;
       editingStopOriginalIds = [];
+      editingStopOriginalOrder = null;
     }
 
     async function saveDroppedStop() {
@@ -1251,12 +1298,14 @@
 
       btn.disabled = true;
 
-      if (orderVal != null && editingStopOriginalIds.length === 0) {
+      const orderChanged = orderVal != null && orderVal !== editingStopOriginalOrder;
+      if (orderVal != null && (editingStopOriginalIds.length === 0 || orderChanged)) {
         const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
         const routeCol = isPm ? "pm_route" : "am_route";
         const latCol = isPm ? "pm_lat" : "am_lat";
 
         const rowsToShift = allStudents.filter(s => {
+          if (editingStopOriginalIds.includes(s.id)) return false;
           if (!parseBusList(s[routeCol]).includes(selectedBus)) return false;
           if (s[latCol] == null) return false;
           const ord = Number(s[orderCol]);
@@ -1272,6 +1321,7 @@
           const { error: shiftErr } = await sb
             .from("students")
             .update(shiftPatch)
+            .eq("district_id", currentDistrict.id)
             .eq("id", row.id);
           if (shiftErr) {
             btn.disabled = false;
@@ -1347,7 +1397,11 @@
           ? { pm_lat: null, pm_lng: null, pm_stop_order: null, updated_at: new Date().toISOString() }
           : { am_lat: null, am_lng: null, am_stop_order: null, updated_at: new Date().toISOString() };
 
-        const { error: remErr } = await sb.from("students").update(clearPatch).in("id", removedIds);
+        const { error: remErr } = await sb
+          .from("students")
+          .update(clearPatch)
+          .eq("district_id", currentDistrict.id)
+          .in("id", removedIds);
         if (remErr) {
           btn.disabled = false;
           errEl.textContent = "Failed to unassign removed riders: " + remErr.message;
@@ -1375,7 +1429,11 @@
               updated_at: new Date().toISOString()
             };
 
-        const { error } = await sb.from("students").update(patch).in("id", selectedIds);
+        const { error } = await sb
+          .from("students")
+          .update(patch)
+          .eq("district_id", currentDistrict.id)
+          .in("id", selectedIds);
         if (error) {
           btn.disabled = false;
           errEl.textContent = "Failed to save stop: " + error.message;
@@ -1400,7 +1458,7 @@
     }
 
     async function removeStopGroup(groupKey) {
-      if (!canEditRoutes()) return;
+      if (!canEditRoutes() || !currentDistrict) return;
       const stop = currentGroupedStopsMap.get(groupKey);
       if (!stop) return;
 
@@ -1416,7 +1474,11 @@
         ? { pm_lat: null, pm_lng: null, pm_stop_order: null, updated_at: new Date().toISOString() }
         : { am_lat: null, am_lng: null, am_stop_order: null, updated_at: new Date().toISOString() };
 
-      const { error } = await sb.from("students").update(patch).in("id", studentIds);
+      const { error } = await sb
+        .from("students")
+        .update(patch)
+        .eq("district_id", currentDistrict.id)
+        .in("id", studentIds);
       if (error) {
         document.getElementById("mapSummary").textContent = "Failed to remove stop: " + error.message;
         return;
@@ -1432,10 +1494,67 @@
         `Removed Stop ${stop.orderLabel} (${studentIds.length} rider(s) cleared).`;
     }
 
-    async function drawRoadRoute(stopsWithCoords) {
+    function getWaypointStorageKey(bus, period) {
+      const distId = currentDistrict?.id || "default";
+      return `gtt_route_waypoints_${distId}_${bus}_${period}`;
+    }
+
+    function loadRouteWaypoints(bus, period) {
+      if (!bus) return [];
+      try {
+        const raw = localStorage.getItem(getWaypointStorageKey(bus, period));
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveRouteWaypoints(bus, period, waypoints) {
+      if (!bus) return;
+      localStorage.setItem(getWaypointStorageKey(bus, period), JSON.stringify(waypoints));
+    }
+
+    function findInsertOrderOnRoute(clickLatLng, orderedPoints) {
+      if (!routeMapInstance || orderedPoints.length === 0) return 0.5;
+      if (orderedPoints.length === 1) return (orderedPoints[0].order ?? 0) + 0.5;
+
+      const clickPt = routeMapInstance.latLngToLayerPoint(clickLatLng);
+      let bestSegIndex = 0;
+      let bestDistSq = Infinity;
+
+      for (let i = 0; i < orderedPoints.length - 1; i++) {
+        const p1 = routeMapInstance.latLngToLayerPoint([orderedPoints[i].lat, orderedPoints[i].lng]);
+        const p2 = routeMapInstance.latLngToLayerPoint([orderedPoints[i + 1].lat, orderedPoints[i + 1].lng]);
+        const dist = L.LineUtil.pointToSegmentDistance(clickPt, p1, p2);
+        const distSq = dist * dist;
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          bestSegIndex = i;
+        }
+      }
+
+      const prevOrder = Number(orderedPoints[bestSegIndex].order ?? bestSegIndex);
+      const nextOrder = Number(orderedPoints[bestSegIndex + 1].order ?? (bestSegIndex + 1));
+      return prevOrder + (nextOrder - prevOrder) * 0.5;
+    }
+
+    async function removeRouteWaypoint(waypointId) {
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const updated = loadRouteWaypoints(selectedBus, period).filter(wp => wp.id !== waypointId);
+      saveRouteWaypoints(selectedBus, period, updated);
+      await renderRouteMap({ skipFitBounds: true });
+      document.getElementById("mapSummary").textContent = "Removed route adjustment point.";
+    }
+
+    async function drawRoadRoute(stopsWithCoords, options = {}) {
       if (stopsWithCoords.length < 2) return;
 
+      const { editable = false, orderedPoints = stopsWithCoords, onLineClick = null } = options;
       const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
+      let polyline = null;
+
       try {
         const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
         const res = await fetch(url);
@@ -1443,19 +1562,29 @@
 
         if (json.code === "Ok" && json.routes && json.routes[0]) {
           const roadLatLngs = json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
-          L.polyline(roadLatLngs, { color: "#38bdf8", weight: 4, opacity: 0.9 }).addTo(routeLayerGroup);
-          return;
+          polyline = L.polyline(roadLatLngs, { color: "#38bdf8", weight: 5, opacity: 0.9 }).addTo(routeLayerGroup);
         }
       } catch (err) {
         console.warn("OSRM fallback to direct segments:", err);
       }
 
-      const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
-      L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 3, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
+      if (!polyline) {
+        const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
+        polyline = L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 4, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
+      }
+
+      if (editable && typeof onLineClick === "function") {
+        polyline.on("click", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          const insertOrder = findInsertOrderOnRoute(ev.latlng, orderedPoints);
+          onLineClick(ev.latlng, insertOrder);
+        });
+      }
     }
 
-    async function renderRouteMap() {
+    async function renderRouteMap(renderOptions = {}) {
       if (!routeMapInstance || !routeLayerGroup) return;
+      const { skipFitBounds = false } = renderOptions;
       routeLayerGroup.clearLayers();
 
       const selectedBus = document.getElementById("mapBusSelect").value;
@@ -1514,7 +1643,13 @@
       });
 
       currentGroupedStopsMap = stopGroupsMap;
-      const groupedStops = Array.from(stopGroupsMap.values()).sort((a, b) => a.order - b.order);
+      const groupedStops = Array.from(stopGroupsMap.values()).sort(comparePointsByOrder);
+      const waypoints = loadRouteWaypoints(selectedBus, period);
+      const orderedRoutePoints = [
+        ...groupedStops,
+        ...waypoints.map(wp => ({ ...wp, isWaypoint: true }))
+      ].sort(comparePointsByOrder);
+
       const studentRiderCount = busRiders.filter(s => {
         const code = String(s.student_code || "");
         return !code.startsWith("START-") && !code.startsWith("TURN-") && !code.startsWith("END-");
@@ -1522,7 +1657,7 @@
 
       document.getElementById("mapSummary").textContent = selectedBus
         ? (editable
-            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} point(s) across ${studentRiderCount} rider(s). Click map to add stop/turnaround/start/end; click pin to edit/remove; drag to move.`
+            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s), ${waypoints.length} route adjustment point(s) across ${studentRiderCount} rider(s). Click route line to bend/add point; drag orange dots or stop pins.`
             : `Bus ${selectedBus} (${period}): ${groupedStops.length} point(s) across ${studentRiderCount} rider(s) (View Only).`)
         : "Select a bus and period to plot ordered stops along roads.";
 
@@ -1541,7 +1676,7 @@
         const bg = pinColors[stop.pointType] || "#2563eb";
         const icon = L.divIcon({
           className: "",
-          html: `<div class="stop-pin" style="background:${bg};${editable ? "" : "cursor:pointer;"}">${stop.orderLabel}</div>`,
+          html: `<div class="stop-pin" style="background:${bg};${editable ? "" : "cursor:pointer;"}">${escapeHtml(stop.orderLabel)}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13]
         });
@@ -1554,19 +1689,18 @@
 
         const riderNamesHtml = isRouteMarker
           ? ""
-          : `<div style="margin-top:4px;">${stop.students.map(st => `• ${st.name}`).join("<br>")}</div>`;
+          : `<div style="margin-top:4px;">${stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>")}</div>`;
 
-        const safeKey = stop.key.replace(/'/g, "\\'");
         const popupHtml = `
-          <strong>${typeTitle}</strong><br>
-          ${stop.address}<br>
+          <strong>${escapeHtml(typeTitle)}</strong><br>
+          ${escapeHtml(stop.address)}<br>
           ${riderNamesHtml}
           ${editable ? `
             <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
               <em>Drag pin to move</em>
               <div style="display:flex;gap:6px;">
-                <button type="button" class="btn-sm" style="flex:1;" onclick="openEditStopGroup('${safeKey}')">Edit</button>
-                <button type="button" class="btn-sm btn-danger" style="flex:1;" onclick="removeStopGroup('${safeKey}')">Remove</button>
+                <button type="button" class="btn-sm" style="flex:1;" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>Edit</button>
+                <button type="button" class="btn-sm btn-danger" style="flex:1;" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>Remove</button>
               </div>
             </div>
           ` : ""}
@@ -1578,6 +1712,7 @@
 
         if (editable) {
           marker.on("dragend", async (ev) => {
+            if (!currentDistrict) return;
             const { lat, lng } = ev.target.getLatLng();
             const roundedLat = Number(lat.toFixed(6));
             const roundedLng = Number(lng.toFixed(6));
@@ -1587,7 +1722,11 @@
               ? { pm_lat: roundedLat, pm_lng: roundedLng, updated_at: new Date().toISOString() }
               : { am_lat: roundedLat, am_lng: roundedLng, updated_at: new Date().toISOString() };
 
-            const { error } = await sb.from("students").update(patch).in("id", studentIds);
+            const { error } = await sb
+              .from("students")
+              .update(patch)
+              .eq("district_id", currentDistrict.id)
+              .in("id", studentIds);
             if (error) {
               document.getElementById("mapSummary").textContent = "Failed to save moved pin: " + error.message;
               return;
@@ -1598,18 +1737,79 @@
             });
 
             renderStudents();
-            renderRouteMap();
+            await renderRouteMap({ skipFitBounds: true });
             document.getElementById("mapSummary").textContent =
               `Moved ${typeTitle} to ${roundedLat}, ${roundedLng}.`;
           });
         }
       });
 
-      if (latLngs.length > 0) {
+      // Render draggable orange route-shaping waypoints
+      waypoints.forEach(wp => {
+        const wpPos = [wp.lat, wp.lng];
+        latLngs.push(wpPos);
+
+        const wpIcon = L.divIcon({
+          className: "",
+          html: `<div class="via-pin" title="Drag to adjust route"></div>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7]
+        });
+
+        const wpPopup = `
+          <strong>Route Adjustment Point</strong><br>
+          ${escapeHtml(wp.lat)}, ${escapeHtml(wp.lng)}<br>
+          ${editable ? `
+            <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
+              <em>Drag dot to shape route</em>
+              <button type="button" class="btn-sm btn-danger" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button>
+            </div>
+          ` : ""}
+        `;
+
+        const wpMarker = L.marker(wpPos, { icon: wpIcon, draggable: editable, zIndexOffset: -100 })
+          .bindPopup(wpPopup)
+          .addTo(routeLayerGroup);
+
+        if (editable) {
+          wpMarker.on("dragend", async (ev) => {
+            const { lat, lng } = ev.target.getLatLng();
+            const currentWps = loadRouteWaypoints(selectedBus, period);
+            const target = currentWps.find(item => item.id === wp.id);
+            if (!target) return;
+
+            target.lat = Number(lat.toFixed(6));
+            target.lng = Number(lng.toFixed(6));
+            saveRouteWaypoints(selectedBus, period, currentWps);
+            await renderRouteMap({ skipFitBounds: true });
+            document.getElementById("mapSummary").textContent =
+              `Adjusted route path to ${target.lat}, ${target.lng}.`;
+          });
+        }
+      });
+
+      if (!skipFitBounds && latLngs.length > 0) {
         routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
       }
 
-      await drawRoadRoute(groupedStops);
+      await drawRoadRoute(orderedRoutePoints, {
+        editable,
+        orderedPoints: orderedRoutePoints,
+        onLineClick: async (latLng, insertOrder) => {
+          const currentWps = loadRouteWaypoints(selectedBus, period);
+          const newWp = {
+            id: "wp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+            lat: Number(latLng.lat.toFixed(6)),
+            lng: Number(latLng.lng.toFixed(6)),
+            order: insertOrder
+          };
+          currentWps.push(newWp);
+          saveRouteWaypoints(selectedBus, period, currentWps);
+          await renderRouteMap({ skipFitBounds: true });
+          document.getElementById("mapSummary").textContent =
+            `Added route adjustment point at ${newWp.lat}, ${newWp.lng}. Drag the orange dot to adjust the route.`;
+        }
+      });
     }
 
     checkSession();
