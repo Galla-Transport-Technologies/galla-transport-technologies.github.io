@@ -854,37 +854,53 @@
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
 
-      const stops = allStudents
-        .filter(s => {
-          const busList = parseBusList(isPm ? s.pm_route : s.am_route);
-          return selectedBus && busList.includes(selectedBus);
-        })
-        .map(s => {
-          const lat = isPm ? s.pm_lat : s.am_lat;
-          const lng = isPm ? s.pm_lng : s.am_lng;
-          const hasCoords = lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng);
-          const rawOrder = isPm ? s.pm_stop_order : s.am_stop_order;
-          const orderNum = rawOrder != null && Number.isFinite(rawOrder) ? rawOrder : 999;
+      const busRiders = allStudents.filter(s => {
+        const busList = parseBusList(isPm ? s.pm_route : s.am_route);
+        return selectedBus && busList.includes(selectedBus);
+      });
 
-          return {
-            id: s.id,
-            name: `${s.first_name} ${s.last_name}`.trim() || s.student_code,
-            address: (isPm ? s.pm_address : s.am_address) || "No address listed",
+      const stopGroupsMap = new Map();
+
+      busRiders.forEach(s => {
+        const lat = isPm ? s.pm_lat : s.am_lat;
+        const lng = isPm ? s.pm_lng : s.am_lng;
+        if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        const rawOrder = isPm ? s.pm_stop_order : s.am_stop_order;
+        const orderNum = rawOrder != null && Number.isFinite(Number(rawOrder)) ? Number(rawOrder) : 999;
+        const orderLabel = rawOrder != null && String(rawOrder).trim() !== "" ? String(rawOrder) : "?";
+        const address = (isPm ? s.pm_address : s.am_address) || "No address listed";
+        const riderName = `${s.first_name || ""} ${s.last_name || ""}`.trim() || s.student_code;
+
+        const coordKey = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+        const groupKey = `${orderNum}_${coordKey}`;
+
+        if (!stopGroupsMap.has(groupKey)) {
+          stopGroupsMap.set(groupKey, {
+            key: groupKey,
             order: orderNum,
-            orderLabel: rawOrder != null ? String(rawOrder) : "?",
-            lat: hasCoords ? lat : null,
-            lng: hasCoords ? lng : null
-          };
-        })
-        .sort((a, b) => a.order - b.order);
+            orderLabel,
+            lat: Number(lat),
+            lng: Number(lng),
+            address,
+            students: []
+          });
+        }
 
-      const mappedStops = stops.filter(s => s.lat !== null && s.lng !== null);
+        stopGroupsMap.get(groupKey).students.push({
+          id: s.id,
+          name: riderName
+        });
+      });
+
+      const groupedStops = Array.from(stopGroupsMap.values()).sort((a, b) => a.order - b.order);
+
       document.getElementById("mapSummary").textContent = selectedBus
-        ? `Bus ${selectedBus} (${period}): ${mappedStops.length} of ${stops.length} riders plotted. Click map to add stop; drag pin to move.`
+        ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s). Click map to add stop; drag pin to move.`
         : "Select a bus and period to plot ordered stops along roads.";
 
       const latLngs = [];
-      mappedStops.forEach(stop => {
+      groupedStops.forEach(stop => {
         const pos = [stop.lat, stop.lng];
         latLngs.push(pos);
 
@@ -895,28 +911,42 @@
           iconAnchor: [13, 13]
         });
 
+        const riderNamesHtml = stop.students.map(st => `• ${st.name}`).join("<br>");
+        const popupHtml = `
+          <strong>Stop ${stop.orderLabel} (${stop.students.length} rider${stop.students.length === 1 ? "" : "s"})</strong><br>
+          ${stop.address}<br>
+          <div style="margin-top:4px;">${riderNamesHtml}</div>
+          <em>Drag pin to move stop</em>
+        `;
+
         const marker = L.marker(pos, { icon, draggable: true })
-          .bindPopup(`<strong>Stop ${stop.orderLabel}: ${stop.name}</strong><br>${stop.address}<br><em>Drag pin to move stop</em>`)
+          .bindPopup(popupHtml)
           .addTo(routeLayerGroup);
 
         marker.on("dragend", async (ev) => {
           const { lat, lng } = ev.target.getLatLng();
           const roundedLat = Number(lat.toFixed(6));
           const roundedLng = Number(lng.toFixed(6));
+          const studentIds = stop.students.map(st => st.id);
+
           const patch = isPm
             ? { pm_lat: roundedLat, pm_lng: roundedLng, updated_at: new Date().toISOString() }
             : { am_lat: roundedLat, am_lng: roundedLng, updated_at: new Date().toISOString() };
 
-          const { error } = await sb.from("students").update(patch).eq("id", stop.id);
+          const { error } = await sb.from("students").update(patch).in("id", studentIds);
           if (error) {
             document.getElementById("mapSummary").textContent = "Failed to save moved stop: " + error.message;
             return;
           }
 
-          const target = allStudents.find(item => item.id === stop.id);
-          if (target) Object.assign(target, patch);
+          allStudents.forEach(item => {
+            if (studentIds.includes(item.id)) Object.assign(item, patch);
+          });
+
+          renderStudents();
           renderRouteMap();
-          document.getElementById("mapSummary").textContent = `Saved ${stop.name} to ${roundedLat}, ${roundedLng}.`;
+          document.getElementById("mapSummary").textContent =
+            `Moved Stop ${stop.orderLabel} (${studentIds.length} rider(s)) to ${roundedLat}, ${roundedLng}.`;
         });
       });
 
@@ -924,10 +954,8 @@
         routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
       }
 
-      await drawRoadRoute(mappedStops);
+      await drawRoadRoute(groupedStops);
     }
-
-    checkSession();
-  </script>
+</script>
 </body>
 </html>
