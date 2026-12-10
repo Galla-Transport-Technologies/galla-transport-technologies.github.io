@@ -225,6 +225,7 @@
                 <option value="PM">PM Route</option>
               </select>
               <button type="button" id="mapLayerToggleBtn" class="btn-secondary" onclick="toggleMapLayer()">Satellite View</button>
+              <button type="button" id="clearWaypointsBtn" class="btn-secondary" onclick="clearRouteWaypoints()" disabled>Clear Route Waypoints</button>
               <button type="button" id="saveRouteBtn" onclick="saveCurrentRoute()" disabled>Save Route</button>
             </div>
           </div>
@@ -1146,6 +1147,31 @@
       }
     }
 
+    async function clearRouteWaypoints() {
+      if (!canEditRoutes() || !currentDistrict) return;
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const btn = document.getElementById("clearWaypointsBtn");
+      const summaryEl = document.getElementById("mapSummary");
+
+      if (!selectedBus) {
+        summaryEl.textContent = "Select a bus before clearing route waypoints.";
+        return;
+      }
+
+      const existingWaypoints = loadRouteWaypoints(selectedBus, period);
+      if (existingWaypoints.length === 0) {
+        summaryEl.textContent = `No custom adjustment points to clear for Bus ${selectedBus} (${period}).`;
+        return;
+      }
+
+      btn.disabled = true;
+      localStorage.removeItem(getWaypointStorageKey(selectedBus, period));
+      await renderRouteMap({ skipFitBounds: true });
+      summaryEl.textContent =
+        `Cleared ${existingWaypoints.length} route adjustment point(s) for Bus ${selectedBus} (${period}).`;
+    }
+
     async function saveCurrentRoute() {
       if (!canEditRoutes() || !currentDistrict) return;
       const selectedBus = document.getElementById("mapBusSelect").value;
@@ -1283,14 +1309,21 @@
 
       pendingDropLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
       editingStopOriginalIds = existingStop ? existingStop.students.map(st => st.id) : [];
-      editingStopOriginalOrder = existingStop && existingStop.order !== 999 ? existingStop.order : null;
+      editingStopOriginalOrder = existingStop && Number.isFinite(Number(existingStop.order)) && Number(existingStop.order) < 997
+        ? Number(existingStop.order)
+        : null;
 
       const typeSelect = document.getElementById("dropStopType");
-      const matchedPoint = existingStop?.students?.find(st =>
-        String(st.student_code || "").startsWith("START-") ? "start" :
-        String(st.student_code || "").startsWith("TURN-") ? "turnaround" :
-        String(st.student_code || "").startsWith("END-") ? "end" : null
-      );
+      const matchedPoint = existingStop?.students?.reduce((found, st) => {
+        if (found) return found;
+        const code = String(st.student_code || "");
+        if (code.startsWith("START-")) return "start";
+        if (code.startsWith("TURN-")) return "turnaround";
+        if (code.startsWith("END-")) return "end";
+        return null;
+      }, null);
+
+      const isRoutePoint = Boolean(matchedPoint);
       typeSelect.value = matchedPoint || "student";
       typeSelect.disabled = Boolean(existingStop);
 
@@ -1305,6 +1338,9 @@
         existingStop && existingStop.address !== "No address listed" ? existingStop.address : "";
       document.getElementById("dropStopError").textContent = "";
       toggleStopTypeFields();
+      if (isRoutePoint) {
+        document.getElementById("dropStopRidersGroup").classList.add("hidden");
+      }
 
       const busRiders = allStudents
         .filter(s => {
@@ -1456,6 +1492,51 @@
         renderRouteMap();
         document.getElementById("mapSummary").textContent =
           `Saved ${pointTitle} at ${savedLat}, ${savedLng} for Bus ${selectedBus} (${period}).`;
+        return;
+      }
+
+      if (pointType !== "student" && editingStopOriginalIds.length > 0) {
+        const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
+        const pointTitle = titleMap[pointType] || "Route Point";
+        const patch = isPm
+          ? {
+              pm_lat: pendingDropLatLng.lat,
+              pm_lng: pendingDropLatLng.lng,
+              pm_stop_order: orderVal,
+              pm_address: labelVal || pointTitle,
+              updated_at: new Date().toISOString()
+            }
+          : {
+              am_lat: pendingDropLatLng.lat,
+              am_lng: pendingDropLatLng.lng,
+              am_stop_order: orderVal,
+              am_address: labelVal || pointTitle,
+              updated_at: new Date().toISOString()
+            };
+
+        const { error: ptErr } = await sb
+          .from("students")
+          .update(patch)
+          .eq("district_id", currentDistrict.id)
+          .in("id", editingStopOriginalIds);
+        btn.disabled = false;
+
+        if (ptErr) {
+          errEl.textContent = "Failed to update route point: " + ptErr.message;
+          return;
+        }
+
+        allStudents.forEach(s => {
+          if (editingStopOriginalIds.includes(s.id)) Object.assign(s, patch);
+        });
+
+        const savedLat = pendingDropLatLng.lat;
+        const savedLng = pendingDropLatLng.lng;
+        closeDropStopModal();
+        renderStudents();
+        renderRouteMap();
+        document.getElementById("mapSummary").textContent =
+          `Updated ${pointTitle} at ${savedLat}, ${savedLng} for Bus ${selectedBus} (${period}).`;
         return;
       }
 
@@ -1871,6 +1952,13 @@
       if (saveBtn) {
         saveBtn.classList.toggle("hidden", !editable);
         saveBtn.disabled = !editable || !selectedBus;
+      }
+
+      const clearWpBtn = document.getElementById("clearWaypointsBtn");
+      if (clearWpBtn) {
+        const hasWaypoints = selectedBus ? loadRouteWaypoints(selectedBus, period).length > 0 : false;
+        clearWpBtn.classList.toggle("hidden", !editable);
+        clearWpBtn.disabled = !editable || !selectedBus || !hasWaypoints;
       }
 
       const busRiders = allStudents.filter(s => {
