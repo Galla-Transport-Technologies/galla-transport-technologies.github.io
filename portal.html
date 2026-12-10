@@ -85,6 +85,7 @@
         <button type="button" id="tabLogsBtn" class="tab-btn active" onclick="switchTab('logs')">Daily Logs & Fleet</button>
         <button type="button" id="tabStudentsBtn" class="tab-btn" onclick="switchTab('students')">Student Roster</button>
         <button type="button" id="tabMapBtn" class="tab-btn" onclick="switchTab('map')">Routing Map</button>
+        <button type="button" id="tabStaffBtn" class="tab-btn hidden" onclick="switchTab('staff')">Staff & Permissions</button>
       </div>
 
       <!-- TAB 1: DAILY LOGS -->
@@ -217,6 +218,39 @@
           <div id="routeMap"></div>
         </div>
       </div>
+
+      <!-- TAB 4: STAFF & PERMISSIONS (District Admins Only) -->
+      <div id="staffSection" class="hidden">
+        <div class="card">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
+            <div>
+              <h2 style="margin: 0;">Staff Access & Permissions (<span id="staffCount">0</span>)</h2>
+              <p style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">
+                <strong>District Admin:</strong> Full access + add/delete students + manage staff &bull;
+                <strong>Dispatcher:</strong> Edit routes & map stops &bull;
+                <strong>Driver:</strong> View only
+              </p>
+            </div>
+            <button type="button" class="btn-secondary" onclick="loadStaff()">Reload Staff</button>
+          </div>
+
+          <div id="staffStatus" style="margin-top: 0.75rem; color: #38bdf8; font-size: 0.9rem;"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Staff Email</th>
+                  <th>Display Name</th>
+                  <th>Access Role</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="staffBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -264,6 +298,7 @@
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     const PAGE_SIZE = 50;
+    let currentSessionUserId = null;
     let currentDistrict = null;
     let currentUserRole = null;
     let allScans = [];
@@ -274,6 +309,7 @@
 
     let allStudents = [];
     let editingStudentId = null;
+    let districtStaffList = [];
 
     let routeMapInstance = null;
     let routeLayerGroup = null;
@@ -301,10 +337,19 @@
         .filter(Boolean);
     }
 
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     /* --- AUTHENTICATION & ROLES --- */
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) {
+        currentSessionUserId = null;
         currentUserRole = null;
         document.getElementById("authCard").classList.remove("hidden");
         document.getElementById("portalMain").classList.add("hidden");
@@ -313,6 +358,7 @@
         return;
       }
 
+      currentSessionUserId = session.user.id;
       document.getElementById("authCard").classList.add("hidden");
       document.getElementById("portalMain").classList.remove("hidden");
       document.getElementById("signOutBtn").classList.remove("hidden");
@@ -347,6 +393,7 @@
 
     function applyRolePermissions() {
       document.getElementById("addStudentBtn").classList.toggle("hidden", !isAdmin());
+      document.getElementById("tabStaffBtn").classList.toggle("hidden", !isAdmin());
       document.getElementById("tabStudentsBtn").textContent = canEditRoutes()
         ? "Student Roster (Edit)"
         : "Student Roster (View)";
@@ -383,10 +430,13 @@
 
     async function signOutPortal() {
       await sb.auth.signOut();
+      currentSessionUserId = null;
       currentDistrict = null;
       currentUserRole = null;
       allStudents = [];
       allScans = [];
+      districtStaffList = [];
+      switchTab("logs");
       await checkSession();
     }
 
@@ -394,10 +444,12 @@
       document.getElementById("logsSection").classList.toggle("hidden", tab !== "logs");
       document.getElementById("studentsSection").classList.toggle("hidden", tab !== "students");
       document.getElementById("mapSection").classList.toggle("hidden", tab !== "map");
+      document.getElementById("staffSection").classList.toggle("hidden", tab !== "staff");
 
       document.getElementById("tabLogsBtn").classList.toggle("active", tab === "logs");
       document.getElementById("tabStudentsBtn").classList.toggle("active", tab === "students");
       document.getElementById("tabMapBtn").classList.toggle("active", tab === "map");
+      document.getElementById("tabStaffBtn").classList.toggle("active", tab === "staff");
 
       if ((tab === "students" || tab === "map") && allStudents.length === 0) {
         loadStudents().then(() => {
@@ -405,7 +457,112 @@
         });
       } else if (tab === "map") {
         initOrRenderMap();
+      } else if (tab === "staff" && isAdmin()) {
+        loadStaff();
       }
+    }
+
+    /* --- STAFF & PERMISSIONS (DISTRICT ADMINS) --- */
+    async function loadStaff() {
+      if (!isAdmin() || !currentDistrict) return;
+      const statusEl = document.getElementById("staffStatus");
+      statusEl.textContent = "Loading district staff...";
+
+      const { data, error } = await sb.rpc("get_district_staff", {
+        p_district_id: currentDistrict.id
+      });
+
+      if (error) {
+        statusEl.textContent = "Error loading staff: " + error.message;
+        return;
+      }
+
+      districtStaffList = data || [];
+      statusEl.textContent = "";
+      renderStaff();
+    }
+
+    function renderStaff() {
+      document.getElementById("staffCount").textContent = districtStaffList.length;
+      document.getElementById("staffBody").innerHTML = districtStaffList.length
+        ? districtStaffList.map(u => {
+            const isSelf = u.user_id === currentSessionUserId;
+            return `
+              <tr>
+                <td><strong>${escapeHtml(u.email)}</strong> ${isSelf ? '<span style="color:#38bdf8;font-size:0.8rem;">(You)</span>' : ""}</td>
+                <td>
+                  <input type="text" id="staff_name_${u.user_id}" value="${escapeHtml(u.full_name || "")}" placeholder="Optional display name" style="padding:0.4rem 0.6rem;font-size:0.88rem;width:210px;" />
+                </td>
+                <td>
+                  <select id="staff_role_${u.user_id}" style="padding:0.4rem 0.6rem;font-size:0.88rem;">
+                    <option value="district_admin" ${u.role === "district_admin" ? "selected" : ""}>District Admin</option>
+                    <option value="dispatcher" ${u.role === "dispatcher" ? "selected" : ""}>Dispatcher</option>
+                    <option value="driver" ${u.role === "driver" ? "selected" : ""}>Driver (View Only)</option>
+                  </select>
+                </td>
+                <td>
+                  <button type="button" class="btn-sm" onclick="saveStaffMember('${u.user_id}')">Save</button>
+                  ${!isSelf ? `<button type="button" class="btn-sm btn-danger" onclick="removeStaffMember('${u.user_id}', '${escapeHtml(u.email).replace(/'/g, "\\'")}')">Revoke Access</button>` : ""}
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="4" style="color:#94a3b8;">No staff accounts linked to this district yet.</td></tr>`;
+    }
+
+    async function saveStaffMember(userId) {
+      if (!isAdmin() || !currentDistrict) return;
+      const statusEl = document.getElementById("staffStatus");
+      const newName = document.getElementById(`staff_name_${userId}`).value.trim() || null;
+      const newRole = document.getElementById(`staff_role_${userId}`).value;
+
+      const adminCount = districtStaffList.filter(u => u.role === "district_admin").length;
+      const targetUser = districtStaffList.find(u => u.user_id === userId);
+      if (targetUser?.role === "district_admin" && newRole !== "district_admin" && adminCount <= 1) {
+        statusEl.textContent = "Cannot demote the last District Admin. Promote another admin first.";
+        renderStaff();
+        return;
+      }
+
+      statusEl.textContent = "Saving permissions...";
+      const { error } = await sb
+        .from("district_users")
+        .update({ full_name: newName, role: newRole })
+        .eq("district_id", currentDistrict.id)
+        .eq("user_id", userId);
+
+      if (error) {
+        statusEl.textContent = "Failed to update permissions: " + error.message;
+        return;
+      }
+
+      statusEl.textContent = "Updated staff permissions!";
+      await loadStaff();
+      if (userId === currentSessionUserId) {
+        await checkSession();
+      }
+    }
+
+    async function removeStaffMember(userId, email) {
+      if (!isAdmin() || !currentDistrict || userId === currentSessionUserId) return;
+      if (!confirm(`Revoke portal access for ${email}? They will no longer be able to view or edit district data.`)) {
+        return;
+      }
+
+      const statusEl = document.getElementById("staffStatus");
+      const { error } = await sb
+        .from("district_users")
+        .delete()
+        .eq("district_id", currentDistrict.id)
+        .eq("user_id", userId);
+
+      if (error) {
+        statusEl.textContent = "Failed to revoke access: " + error.message;
+        return;
+      }
+
+      statusEl.textContent = `Revoked access for ${email}.`;
+      await loadStaff();
     }
 
     /* --- FLEET & BUS FILTERING --- */
