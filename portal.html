@@ -225,6 +225,7 @@
                 <option value="PM">PM Route</option>
               </select>
               <button type="button" id="mapLayerToggleBtn" class="btn-secondary" onclick="toggleMapLayer()">Satellite View</button>
+              <button type="button" id="saveRouteBtn" onclick="saveCurrentRoute()" disabled>Save Route</button>
             </div>
           </div>
           <div id="routeMap"></div>
@@ -1145,6 +1146,39 @@
       }
     }
 
+    async function saveCurrentRoute() {
+      if (!canEditRoutes() || !currentDistrict) return;
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const btn = document.getElementById("saveRouteBtn");
+      const summaryEl = document.getElementById("mapSummary");
+
+      if (!selectedBus) {
+        summaryEl.textContent = "Select a bus before saving the route.";
+        return;
+      }
+
+      btn.disabled = true;
+      summaryEl.textContent = `Saving route order and waypoints for Bus ${selectedBus} (${period})...`;
+
+      try {
+        const orderedStops = Array.from(currentGroupedStopsMap.values()).sort(comparePointsByOrder);
+        const numberedStops = await normalizeStopOrders(period, orderedStops);
+        const waypoints = loadRouteWaypoints(selectedBus, period);
+        saveRouteWaypoints(selectedBus, period, waypoints);
+
+        renderStudents();
+        await renderRouteMap({ skipFitBounds: true });
+
+        summaryEl.textContent =
+          `Saved Bus ${selectedBus} (${period}) route: ${numberedStops.length} ordered stop(s) and ${waypoints.length} adjustment point(s).`;
+      } catch (err) {
+        summaryEl.textContent = "Failed to save route: " + (err?.message || String(err));
+      } finally {
+        btn.disabled = !canEditRoutes() || !selectedBus;
+      }
+    }
+
     function initOrRenderMap() {
       const busSelect = document.getElementById("mapBusSelect");
       const currentVal = busSelect.value;
@@ -1832,6 +1866,12 @@
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
       const editable = canEditRoutes();
+
+      const saveBtn = document.getElementById("saveRouteBtn");
+      if (saveBtn) {
+        saveBtn.classList.toggle("hidden", !editable);
+        saveBtn.disabled = !editable || !selectedBus;
+      }
 
       const busRiders = allStudents.filter(s => {
         const busList = parseBusList(isPm ? s.pm_route : s.am_route);
