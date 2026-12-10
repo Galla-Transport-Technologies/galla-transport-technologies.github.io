@@ -403,6 +403,25 @@
       return String(a.key || a.id || "").localeCompare(String(b.key || b.id || ""));
     }
 
+    function getNextStopOrderForBus(bus, period) {
+      const isPm = period === "PM";
+      const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
+      const routeCol = isPm ? "pm_route" : "am_route";
+      const latCol = isPm ? "pm_lat" : "am_lat";
+
+      let maxOrder = 0;
+      allStudents.forEach(s => {
+        if (!parseBusList(s[routeCol]).includes(bus)) return;
+        if (s[latCol] == null) return;
+        const ord = Number(s[orderCol]);
+        if (Number.isFinite(ord) && ord > 0 && ord < 998 && ord > maxOrder) {
+          maxOrder = ord;
+        }
+      });
+
+      return maxOrder + 1;
+    }
+
     /* --- AUTHENTICATION & ROLES --- */
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
@@ -1187,6 +1206,9 @@
       const pointType = document.getElementById("dropStopType").value;
       const ridersGroup = document.getElementById("dropStopRidersGroup");
       const labelInput = document.getElementById("dropStopLabel");
+      const orderInput = document.getElementById("dropStopOrder");
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
 
       if (pointType === "student") {
         ridersGroup.classList.remove("hidden");
@@ -1199,6 +1221,9 @@
           end: "End Point"
         };
         labelInput.placeholder = `e.g. ${defaults[pointType] || "Route Point"}`;
+        if (!editingStopOriginalIds.length && pointType === "turnaround" && !orderInput.value && selectedBus) {
+          orderInput.value = String(getNextStopOrderForBus(selectedBus, period));
+        }
       }
     }
 
@@ -1220,7 +1245,6 @@
       );
       typeSelect.value = matchedPoint || "student";
       typeSelect.disabled = Boolean(existingStop);
-      toggleStopTypeFields();
 
       document.getElementById("dropStopModalTitle").textContent = existingStop
         ? `Edit Stop ${existingStop.orderLabel} & Assigned Riders`
@@ -1232,6 +1256,7 @@
       document.getElementById("dropStopLabel").value =
         existingStop && existingStop.address !== "No address listed" ? existingStop.address : "";
       document.getElementById("dropStopError").textContent = "";
+      toggleStopTypeFields();
 
       const busRiders = allStudents
         .filter(s => {
@@ -1280,7 +1305,10 @@
       const isPm = period === "PM";
       const pointType = document.getElementById("dropStopType").value;
       const orderRaw = document.getElementById("dropStopOrder").value.trim();
-      const orderVal = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Math.trunc(Number(orderRaw)) : null;
+      let orderVal = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Math.trunc(Number(orderRaw)) : null;
+      if (pointType === "turnaround" && orderVal == null && editingStopOriginalIds.length === 0) {
+        orderVal = getNextStopOrderForBus(selectedBus, period);
+      }
       const labelVal = document.getElementById("dropStopLabel").value.trim();
 
       if (!pendingDropLatLng || !currentDistrict) {
@@ -1633,14 +1661,26 @@
       document.getElementById("mapSummary").textContent = "Removed route adjustment point.";
     }
 
+    async function fetchOsrmLeg(ptA, ptB) {
+      const coordsParam = `${ptA.lng},${ptA.lat};${ptB.lng},${ptB.lat}`;
+      const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
+      const res = await fetch(url);
+      const json = await res.json();
+      if (json.code === "Ok" && json.routes && json.routes[0]) {
+        return json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+      }
+      return null;
+    }
+
     async function drawRoadRoute(stopsWithCoords, options = {}) {
       if (stopsWithCoords.length < 2) return;
 
       const { editable = false, orderedPoints = stopsWithCoords, onLineDragEnd = null } = options;
-      const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
       let polyline = null;
+      let usedRoadRouting = false;
 
       try {
+        const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
         const url = `https://router.project-osrm.org/route/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
         const res = await fetch(url);
         const json = await res.json();
@@ -1648,6 +1688,24 @@
         if (json.code === "Ok" && json.routes && json.routes[0]) {
           const roadLatLngs = json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
           polyline = L.polyline(roadLatLngs, { color: "#38bdf8", weight: 5, opacity: 0.9 }).addTo(routeLayerGroup);
+          usedRoadRouting = true;
+        } else {
+          console.warn("OSRM full route status:", json.code, json.message || "");
+          const combinedLatLngs = [];
+          for (let i = 0; i < stopsWithCoords.length - 1; i++) {
+            const legCoords = await fetchOsrmLeg(stopsWithCoords[i], stopsWithCoords[i + 1]);
+            if (legCoords && legCoords.length > 0) {
+              if (combinedLatLngs.length > 0) legCoords.shift();
+              combinedLatLngs.push(...legCoords);
+            } else {
+              if (combinedLatLngs.length === 0) combinedLatLngs.push([stopsWithCoords[i].lat, stopsWithCoords[i].lng]);
+              combinedLatLngs.push([stopsWithCoords[i + 1].lat, stopsWithCoords[i + 1].lng]);
+            }
+          }
+          if (combinedLatLngs.length >= 2) {
+            polyline = L.polyline(combinedLatLngs, { color: "#38bdf8", weight: 5, opacity: 0.9 }).addTo(routeLayerGroup);
+            usedRoadRouting = true;
+          }
         }
       } catch (err) {
         console.warn("OSRM fallback to direct segments:", err);
@@ -1655,7 +1713,19 @@
 
       if (!polyline) {
         const fallbackLatLngs = stopsWithCoords.map(s => [s.lat, s.lng]);
-        polyline = L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 4, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
+        polyline = L.polyline(fallbackLatLngs, {
+          color: "#f59e0b",
+          weight: 4,
+          dashArray: "6,6",
+          opacity: 0.85
+        }).addTo(routeLayerGroup);
+      }
+
+      if (!usedRoadRouting && routeMapInstance) {
+        const summaryEl = document.getElementById("mapSummary");
+        if (summaryEl && summaryEl.textContent && !summaryEl.textContent.includes("off-road")) {
+          summaryEl.textContent += " (Note: A point may be off-road for OSRM street snapping—showing direct line.)";
+        }
       }
 
       if (editable && typeof onLineDragEnd === "function" && routeMapInstance) {
