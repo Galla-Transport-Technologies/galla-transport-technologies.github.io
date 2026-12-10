@@ -278,27 +278,36 @@
     </div>
   </div>
 
-  <!-- DROP / EDIT STOP & ASSIGN STUDENTS MODAL -->
+ <!-- DROP / EDIT STOP & ASSIGN STUDENTS MODAL -->
   <div id="dropStopModal" class="modal-backdrop hidden">
     <div class="modal">
-      <h2 id="dropStopModalTitle" style="margin-top:0;">Assign Stop Location to Riders</h2>
+      <h2 id="dropStopModalTitle" style="margin-top:0;">Assign Stop Location</h2>
       <p id="dropStopCoords" style="color:#38bdf8;font-size:0.9rem;margin-top:0;"></p>
+      <div class="field-group">
+        <label for="dropStopType">Point Type</label>
+        <select id="dropStopType" onchange="toggleStopTypeFields()" style="width:100%;">
+          <option value="student">Student Stop</option>
+          <option value="start">Start Point</option>
+          <option value="turnaround">Turnaround</option>
+          <option value="end">End Point</option>
+        </select>
+      </div>
       <div class="field-group">
         <label for="dropStopOrder">Stop Order # (for selected bus & period)</label>
         <input type="number" id="dropStopOrder" placeholder="e.g. 1" min="1" />
       </div>
       <div class="field-group">
         <label for="dropStopLabel">Stop Address / Landmark (optional)</label>
-        <input type="text" id="dropStopLabel" placeholder="e.g. Maple St & 4th Ave" />
+        <input type="text" id="dropStopLabel" placeholder="e.g. Bus Barn, Cul-de-sac, or School" />
       </div>
-      <div class="field-group">
+      <div class="field-group" id="dropStopRidersGroup">
         <label>Select Riders on This Bus to Assign to This Stop</label>
         <div id="dropStopRidersList" style="max-height:220px;overflow-y:auto;border:1px solid #334155;border-radius:6px;padding:0.5rem;background:#0f172a;"></div>
       </div>
       <div id="dropStopError" class="error"></div>
       <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
         <button type="button" class="btn-secondary" onclick="closeDropStopModal()">Cancel</button>
-        <button type="button" id="saveDropStopBtn" onclick="saveDroppedStop()">Save Stop & Assign</button>
+        <button type="button" id="saveDropStopBtn" onclick="saveDroppedStop()">Save Stop</button>
       </div>
     </div>
   </div>
@@ -1114,6 +1123,25 @@
       openDropStopModal(stop.lat, stop.lng, stop);
     }
 
+function toggleStopTypeFields() {
+      const pointType = document.getElementById("dropStopType").value;
+      const ridersGroup = document.getElementById("dropStopRidersGroup");
+      const labelInput = document.getElementById("dropStopLabel");
+
+      if (pointType === "student") {
+        ridersGroup.classList.remove("hidden");
+        labelInput.placeholder = "e.g. Maple St & 4th Ave";
+      } else {
+        ridersGroup.classList.add("hidden");
+        const defaults = {
+          start: "Start Point",
+          turnaround: "Turnaround Point",
+          end: "End Point"
+        };
+        labelInput.placeholder = `e.g. ${defaults[pointType] || "Route Point"}`;
+      }
+    }
+
     function openDropStopModal(lat, lng, existingStop) {
       if (!canEditRoutes()) return;
       const selectedBus = document.getElementById("mapBusSelect").value;
@@ -1123,9 +1151,19 @@
       pendingDropLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
       editingStopOriginalIds = existingStop ? existingStop.students.map(st => st.id) : [];
 
+      const typeSelect = document.getElementById("dropStopType");
+      const matchedPoint = existingStop?.students?.find(st =>
+        String(st.student_code || "").startsWith("START-") ? "start" :
+        String(st.student_code || "").startsWith("TURN-") ? "turnaround" :
+        String(st.student_code || "").startsWith("END-") ? "end" : null
+      );
+      typeSelect.value = matchedPoint || "student";
+      typeSelect.disabled = Boolean(existingStop);
+      toggleStopTypeFields();
+
       document.getElementById("dropStopModalTitle").textContent = existingStop
         ? `Edit Stop ${existingStop.orderLabel} & Assigned Riders`
-        : "Assign Stop Location to Riders";
+        : "Assign Stop Location";
       document.getElementById("dropStopCoords").textContent =
         `Bus ${selectedBus} (${period}) — Pin: ${pendingDropLatLng.lat}, ${pendingDropLatLng.lng}`;
       document.getElementById("dropStopOrder").value =
@@ -1135,7 +1173,11 @@
       document.getElementById("dropStopError").textContent = "";
 
       const busRiders = allStudents
-        .filter(s => parseBusList(isPm ? s.pm_route : s.am_route).includes(selectedBus))
+        .filter(s => {
+          const code = String(s.student_code || "");
+          if (code.startsWith("START-") || code.startsWith("TURN-") || code.startsWith("END-")) return false;
+          return parseBusList(isPm ? s.pm_route : s.am_route).includes(selectedBus);
+        })
         .sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`));
 
       document.getElementById("dropStopRidersList").innerHTML = busRiders.length
@@ -1160,6 +1202,7 @@
 
     function closeDropStopModal() {
       document.getElementById("dropStopModal").classList.add("hidden");
+      document.getElementById("dropStopType").disabled = false;
       pendingDropLatLng = null;
       editingStopOriginalIds = [];
     }
@@ -1170,13 +1213,137 @@
       const btn = document.getElementById("saveDropStopBtn");
       errEl.textContent = "";
 
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const isPm = period === "PM";
+      const pointType = document.getElementById("dropStopType").value;
+      const orderRaw = document.getElementById("dropStopOrder").value.trim();
+      const orderVal = orderRaw !== "" && Number.isFinite(Number(orderRaw)) ? Math.trunc(Number(orderRaw)) : null;
+      const labelVal = document.getElementById("dropStopLabel").value.trim();
+
+      if (!pendingDropLatLng || !currentDistrict) {
+        errEl.textContent = "Missing pin location or district session.";
+        return;
+      }
+
+      if (pointType !== "student" && editingStopOriginalIds.length === 0) {
+        const prefixMap = { start: "START", turnaround: "TURN", end: "END" };
+        const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
+        const prefix = prefixMap[pointType];
+        const pointTitle = titleMap[pointType];
+        const stamp = Date.now().toString().slice(-4);
+        const pointCode = `${prefix}-${selectedBus}-${period}-${stamp}`;
+
+        const rowPayload = {
+          district_id: currentDistrict.id,
+          student_code: pointCode,
+          first_name: pointTitle,
+          last_name: `Bus ${selectedBus} (${period})`,
+          grade: "ROUTE",
+          active: true,
+          am_route: !isPm ? selectedBus : null,
+          am_stop_order: !isPm ? orderVal : null,
+          am_address: !isPm ? (labelVal || pointTitle) : null,
+          am_lat: !isPm ? pendingDropLatLng.lat : null,
+          am_lng: !isPm ? pendingDropLatLng.lng : null,
+          pm_route: isPm ? selectedBus : null,
+          pm_stop_order: isPm ? orderVal : null,
+          pm_address: isPm ? (labelVal || pointTitle) : null,
+          pm_lat: isPm ? pendingDropLatLng.lat : null,
+          pm_lng: isPm ? pendingDropLatLng.lng : null,
+          updated_at: new Date().toISOString()
+        };
+
+        btn.disabled = true;
+        const { data: inserted, error: insErr } = await sb
+          .from("students")
+          .insert(rowPayload)
+          .select()
+          .single();
+        btn.disabled = false;
+
+        if (insErr) {
+          errEl.textContent = "Failed to save route point: " + insErr.message;
+          return;
+        }
+
+        if (inserted) allStudents.push(inserted);
+        const savedLat = pendingDropLatLng.lat;
+        const savedLng = pendingDropLatLng.lng;
+        closeDropStopModal();
+        renderStudents();
+        renderRouteMap();
+        document.getElementById("mapSummary").textContent =
+          `Saved ${pointTitle} at ${savedLat}, ${savedLng} for Bus ${selectedBus} (${period}).`;
+        return;
+      }
+
       const selectedIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value);
       const removedIds = editingStopOriginalIds.filter(id => !selectedIds.includes(id));
 
-      if (!pendingDropLatLng || (selectedIds.length === 0 && removedIds.length === 0)) {
+      if (selectedIds.length === 0 && removedIds.length === 0) {
         errEl.textContent = "Select at least one student to assign to this stop.";
         return;
       }
+
+      btn.disabled = true;
+
+      if (removedIds.length > 0) {
+        const clearPatch = isPm
+          ? { pm_lat: null, pm_lng: null, pm_stop_order: null, updated_at: new Date().toISOString() }
+          : { am_lat: null, am_lng: null, am_stop_order: null, updated_at: new Date().toISOString() };
+
+        const { error: remErr } = await sb.from("students").update(clearPatch).in("id", removedIds);
+        if (remErr) {
+          btn.disabled = false;
+          errEl.textContent = "Failed to unassign removed riders: " + remErr.message;
+          return;
+        }
+        allStudents.forEach(s => {
+          if (removedIds.includes(s.id)) Object.assign(s, clearPatch);
+        });
+      }
+
+      if (selectedIds.length > 0) {
+        const patch = isPm
+          ? {
+              pm_lat: pendingDropLatLng.lat,
+              pm_lng: pendingDropLatLng.lng,
+              pm_stop_order: orderVal,
+              ...(labelVal ? { pm_address: labelVal } : {}),
+              updated_at: new Date().toISOString()
+            }
+          : {
+              am_lat: pendingDropLatLng.lat,
+              am_lng: pendingDropLatLng.lng,
+              am_stop_order: orderVal,
+              ...(labelVal ? { am_address: labelVal } : {}),
+              updated_at: new Date().toISOString()
+            };
+
+        const { error } = await sb.from("students").update(patch).in("id", selectedIds);
+        if (error) {
+          btn.disabled = false;
+          errEl.textContent = "Failed to save stop: " + error.message;
+          return;
+        }
+
+        allStudents.forEach(s => {
+          if (selectedIds.includes(s.id)) Object.assign(s, patch);
+        });
+      }
+
+      btn.disabled = false;
+      const savedCount = selectedIds.length;
+      const savedLat = pendingDropLatLng.lat;
+      const savedLng = pendingDropLatLng.lng;
+      closeDropStopModal();
+      renderStudents();
+      renderRouteMap();
+      document.getElementById("mapSummary").textContent = savedCount > 0
+        ? `Saved stop at ${savedLat}, ${savedLng} (${savedCount} rider(s) assigned).`
+        : `Cleared all riders from stop at ${savedLat}, ${savedLng}.`;
+    }
 
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
