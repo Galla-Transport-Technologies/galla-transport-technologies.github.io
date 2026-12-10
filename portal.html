@@ -563,10 +563,14 @@
       await loadStaff();
     }
 
-    function renderStaff() {
-      document.getElementById("staffCount").textContent = districtStaffList.length;
-      document.getElementById("staffBody").innerHTML = districtStaffList.length
-        ? districtStaffList.map(u => {
+  function renderStaff() {
+      const visibleStaff = isSuperuser()
+        ? districtStaffList
+        : districtStaffList.filter(u => u.role !== "superuser");
+
+      document.getElementById("staffCount").textContent = visibleStaff.length;
+      document.getElementById("staffBody").innerHTML = visibleStaff.length
+        ? visibleStaff.map(u => {
             const isSelf = u.user_id === currentSessionUserId;
             const targetIsSuperuser = u.role === "superuser";
             const targetIsAdmin = u.role === "district_admin";
@@ -597,7 +601,6 @@
           }).join("")
         : `<tr><td colspan="4" style="color:#94a3b8;">No staff accounts linked to this district yet.</td></tr>`;
     }
-
     async function saveStaffMember(userId) {
       if (!isAdmin() || !currentDistrict) return;
       const statusEl = document.getElementById("staffStatus");
