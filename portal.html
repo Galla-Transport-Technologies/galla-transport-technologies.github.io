@@ -219,15 +219,16 @@
         </div>
       </div>
 
-      <!-- TAB 4: STAFF & PERMISSIONS (District Admins Only) -->
+      <!-- TAB 4: STAFF & PERMISSIONS (Superusers & District Admins) -->
       <div id="staffSection" class="hidden">
         <div class="card">
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
             <div>
               <h2 style="margin: 0;">Staff Access & Permissions (<span id="staffCount">0</span>)</h2>
               <p style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">
-                <strong>District Admin:</strong> Full access + add/delete students + manage staff &bull;
-                <strong>Dispatcher:</strong> Edit routes & map stops &bull;
+                <strong>Superuser:</strong> System-wide control over all admins &amp; staff &bull;
+                <strong>District Admin:</strong> Full district access + add/delete students &bull;
+                <strong>Dispatcher:</strong> Edit routes &amp; map stops &bull;
                 <strong>Driver:</strong> View only
               </p>
             </div>
@@ -322,12 +323,16 @@
 
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
+    function isSuperuser() {
+      return currentUserRole === "superuser";
+    }
+
     function isAdmin() {
-      return currentUserRole === "district_admin";
+      return currentUserRole === "district_admin" || currentUserRole === "superuser";
     }
 
     function canEditRoutes() {
-      return currentUserRole === "district_admin" || currentUserRole === "dispatcher";
+      return currentUserRole === "district_admin" || currentUserRole === "dispatcher" || currentUserRole === "superuser";
     }
 
     function parseBusList(val) {
@@ -377,6 +382,7 @@
       currentDistrict = membership.districts;
       currentUserRole = membership.role;
       const roleLabels = {
+        superuser: "Superuser",
         district_admin: "District Admin",
         dispatcher: "Dispatcher",
         driver: "Driver (View Only)"
@@ -462,7 +468,7 @@
       }
     }
 
-    /* --- STAFF & PERMISSIONS (DISTRICT ADMINS) --- */
+    /* --- STAFF & PERMISSIONS (SUPERUSERS & DISTRICT ADMINS) --- */
     async function loadStaff() {
       if (!isAdmin() || !currentDistrict) return;
       const statusEl = document.getElementById("staffStatus");
@@ -487,22 +493,29 @@
       document.getElementById("staffBody").innerHTML = districtStaffList.length
         ? districtStaffList.map(u => {
             const isSelf = u.user_id === currentSessionUserId;
+            const targetIsSuperuser = u.role === "superuser";
+            const targetIsAdmin = u.role === "district_admin";
+            const canModifyTarget = isSuperuser() || !targetIsSuperuser;
+            const showSuperuserOption = isSuperuser() || targetIsSuperuser;
+            const canRevokeTarget = !isSelf && (isSuperuser() || (!targetIsSuperuser && !targetIsAdmin));
+
             return `
               <tr>
                 <td><strong>${escapeHtml(u.email)}</strong> ${isSelf ? '<span style="color:#38bdf8;font-size:0.8rem;">(You)</span>' : ""}</td>
                 <td>
-                  <input type="text" id="staff_name_${u.user_id}" value="${escapeHtml(u.full_name || "")}" placeholder="Optional display name" style="padding:0.4rem 0.6rem;font-size:0.88rem;width:210px;" />
+                  <input type="text" id="staff_name_${u.user_id}" value="${escapeHtml(u.full_name || "")}" placeholder="Optional display name" style="padding:0.4rem 0.6rem;font-size:0.88rem;width:210px;" ${canModifyTarget ? "" : "disabled"} />
                 </td>
                 <td>
-                  <select id="staff_role_${u.user_id}" style="padding:0.4rem 0.6rem;font-size:0.88rem;">
+                  <select id="staff_role_${u.user_id}" style="padding:0.4rem 0.6rem;font-size:0.88rem;" ${canModifyTarget ? "" : "disabled"}>
+                    ${showSuperuserOption ? `<option value="superuser" ${u.role === "superuser" ? "selected" : ""}>Superuser</option>` : ""}
                     <option value="district_admin" ${u.role === "district_admin" ? "selected" : ""}>District Admin</option>
                     <option value="dispatcher" ${u.role === "dispatcher" ? "selected" : ""}>Dispatcher</option>
                     <option value="driver" ${u.role === "driver" ? "selected" : ""}>Driver (View Only)</option>
                   </select>
                 </td>
                 <td>
-                  <button type="button" class="btn-sm" onclick="saveStaffMember('${u.user_id}')">Save</button>
-                  ${!isSelf ? `<button type="button" class="btn-sm btn-danger" onclick="removeStaffMember('${u.user_id}', '${escapeHtml(u.email).replace(/'/g, "\\'")}')">Revoke Access</button>` : ""}
+                  ${canModifyTarget ? `<button type="button" class="btn-sm" onclick="saveStaffMember('${u.user_id}')">Save</button>` : `<span style="color:#64748b;font-size:0.8rem;">Protected</span>`}
+                  ${canRevokeTarget ? `<button type="button" class="btn-sm btn-danger" onclick="removeStaffMember('${u.user_id}', '${escapeHtml(u.email).replace(/'/g, "\\'")}')">Revoke Access</button>` : ""}
                 </td>
               </tr>
             `;
@@ -513,13 +526,35 @@
     async function saveStaffMember(userId) {
       if (!isAdmin() || !currentDistrict) return;
       const statusEl = document.getElementById("staffStatus");
+      const targetUser = districtStaffList.find(u => u.user_id === userId);
+      if (!targetUser) return;
+
+      if (!isSuperuser() && targetUser.role === "superuser") {
+        statusEl.textContent = "Only a Superuser can modify a Superuser account.";
+        renderStaff();
+        return;
+      }
+
       const newName = document.getElementById(`staff_name_${userId}`).value.trim() || null;
       const newRole = document.getElementById(`staff_role_${userId}`).value;
 
-      const adminCount = districtStaffList.filter(u => u.role === "district_admin").length;
-      const targetUser = districtStaffList.find(u => u.user_id === userId);
-      if (targetUser?.role === "district_admin" && newRole !== "district_admin" && adminCount <= 1) {
-        statusEl.textContent = "Cannot demote the last District Admin. Promote another admin first.";
+      if (!isSuperuser() && newRole === "superuser") {
+        statusEl.textContent = "Only a Superuser can assign the Superuser role.";
+        renderStaff();
+        return;
+      }
+
+      const superuserCount = districtStaffList.filter(u => u.role === "superuser").length;
+      if (targetUser.role === "superuser" && newRole !== "superuser" && superuserCount <= 1) {
+        statusEl.textContent = "Cannot demote the last Superuser. Promote another Superuser first.";
+        renderStaff();
+        return;
+      }
+
+      const privilegedCount = districtStaffList.filter(u => u.role === "district_admin" || u.role === "superuser").length;
+      if ((targetUser.role === "district_admin" || targetUser.role === "superuser") &&
+          newRole !== "district_admin" && newRole !== "superuser" && privilegedCount <= 1) {
+        statusEl.textContent = "Cannot demote the last District Admin / Superuser.";
         renderStaff();
         return;
       }
@@ -545,6 +580,12 @@
 
     async function removeStaffMember(userId, email) {
       if (!isAdmin() || !currentDistrict || userId === currentSessionUserId) return;
+      const targetUser = districtStaffList.find(u => u.user_id === userId);
+      if (!isSuperuser() && (targetUser?.role === "superuser" || targetUser?.role === "district_admin")) {
+        document.getElementById("staffStatus").textContent = "Only a Superuser can revoke District Admin or Superuser access.";
+        return;
+      }
+
       if (!confirm(`Revoke portal access for ${email}? They will no longer be able to view or edit district data.`)) {
         return;
       }
