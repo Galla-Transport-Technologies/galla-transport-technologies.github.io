@@ -58,6 +58,16 @@
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
       cursor: grab;
     }
+    .eta-badge {
+      display: inline-block;
+      background: #0f172a;
+      border: 1px solid #38bdf8;
+      color: #38bdf8;
+      font-weight: 700;
+      font-size: 0.82rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 5px;
+    }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
     .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
     .field-group { margin-bottom: 0.9rem; }
@@ -218,7 +228,7 @@
         </div>
       </div>
 
-      <!-- TAB 3: ROUTING MAP (OpenStreetMap + Satellite + OSRM Road Routing) -->
+      <!-- TAB 3: ROUTING MAP (OpenStreetMap + Satellite + OSRM Road Routing + Stop ETAs) -->
       <div id="mapSection" class="hidden">
         <div class="card">
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
@@ -226,20 +236,48 @@
               <h2 style="margin: 0;">Bus Route & Stop Map</h2>
               <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Click the map to drop a stop pin and assign riders, drag the route line to bend it, or click/drag an existing pin.</p>
             </div>
-            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
-              <select id="mapBusSelect" onchange="renderRouteMap()">
+            <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center;">
+              <select id="mapBusSelect" onchange="onMapSelectionChange()">
                 <option value="">Select Bus...</option>
               </select>
-              <select id="mapPeriodSelect" onchange="renderRouteMap()">
+              <select id="mapPeriodSelect" onchange="onMapSelectionChange()">
                 <option value="AM">AM Route</option>
                 <option value="PM">PM Route</option>
               </select>
+              <div style="display:flex;align-items:center;gap:0.35rem;background:#0f172a;border:1px solid #334155;border-radius:6px;padding:0.25rem 0.55rem;">
+                <label for="routeStartTime" style="color:#94a3b8;font-size:0.82rem;">Start:</label>
+                <input type="time" id="routeStartTime" value="06:45" onchange="onRouteTimingChange()" style="border:none;padding:0.2rem 0.3rem;font-size:0.88rem;" />
+                <label for="stopDwellSec" style="color:#94a3b8;font-size:0.82rem;margin-left:0.25rem;" title="Seconds added at each student stop for boarding">Dwell (s):</label>
+                <input type="number" id="stopDwellSec" value="30" min="0" max="300" step="5" onchange="onRouteTimingChange()" style="width:58px;border:none;padding:0.2rem 0.3rem;font-size:0.88rem;" />
+              </div>
               <button type="button" id="mapLayerToggleBtn" class="btn-secondary" onclick="toggleMapLayer()">Satellite View</button>
               <button type="button" id="clearWaypointsBtn" class="btn-secondary" onclick="clearRouteWaypoints()" disabled>Clear Route Waypoints</button>
               <button type="button" id="saveRouteBtn" onclick="saveCurrentRoute()" disabled>Save Route</button>
             </div>
           </div>
           <div id="routeMap"></div>
+
+          <!-- Estimated Pickup / Arrival Schedule Table -->
+          <div id="routeScheduleSection" class="hidden" style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #334155;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">
+              <h3 id="routeScheduleTitle" style="margin:0;font-size:1.05rem;">Estimated Stop Schedule</h3>
+              <span id="routeTotalDuration" style="color:#38bdf8;font-size:0.88rem;font-weight:600;"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Stop</th>
+                    <th id="scheduleTimeHeader">Est. Pickup</th>
+                    <th>Leg Drive</th>
+                    <th>Location / Landmark</th>
+                    <th>Assigned Riders</th>
+                  </tr>
+                </thead>
+                <tbody id="routeScheduleBody"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -484,6 +522,102 @@
       });
 
       return maxOrder + 1;
+    }
+
+    /* --- ROUTE TIMING & ETA HELPERS --- */
+    function getRouteTimingStorageKey(bus, period) {
+      const distId = currentDistrict?.id || "default";
+      return `gtt_route_timing_${distId}_${bus}_${period}`;
+    }
+
+    function loadRouteTimingPrefs(bus, period) {
+      const defaultStart = period === "PM" ? "15:15" : "06:45";
+      const defaultDwell = 30;
+      if (!bus) return { startTime: defaultStart, dwellSec: defaultDwell };
+      try {
+        const raw = localStorage.getItem(getRouteTimingStorageKey(bus, period));
+        if (!raw) return { startTime: defaultStart, dwellSec: defaultDwell };
+        const parsed = JSON.parse(raw);
+        return {
+          startTime: parsed.startTime || defaultStart,
+          dwellSec: Number.isFinite(Number(parsed.dwellSec)) ? Math.max(0, Number(parsed.dwellSec)) : defaultDwell
+        };
+      } catch {
+        return { startTime: defaultStart, dwellSec: defaultDwell };
+      }
+    }
+
+    function saveRouteTimingPrefs(bus, period, startTime, dwellSec) {
+      if (!bus) return;
+      localStorage.setItem(
+        getRouteTimingStorageKey(bus, period),
+        JSON.stringify({ startTime, dwellSec })
+      );
+    }
+
+    function syncTimingInputsForSelection() {
+      const bus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const prefs = loadRouteTimingPrefs(bus, period);
+      document.getElementById("routeStartTime").value = prefs.startTime;
+      document.getElementById("stopDwellSec").value = prefs.dwellSec;
+    }
+
+    async function onMapSelectionChange() {
+      syncTimingInputsForSelection();
+      await renderRouteMap();
+    }
+
+    async function onRouteTimingChange() {
+      const bus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const startTime = document.getElementById("routeStartTime").value || (period === "PM" ? "15:15" : "06:45");
+      const dwellRaw = Number(document.getElementById("stopDwellSec").value);
+      const dwellSec = Number.isFinite(dwellRaw) ? Math.max(0, Math.min(300, Math.round(dwellRaw))) : 30;
+      document.getElementById("stopDwellSec").value = dwellSec;
+      saveRouteTimingPrefs(bus, period, startTime, dwellSec);
+      await renderRouteMap({ skipFitBounds: true });
+    }
+
+    function formatClockTimeFromStart(startTimeStr, elapsedSeconds) {
+      const parts = String(startTimeStr || "06:45").split(":");
+      const startHour = Number(parts[0]) || 0;
+      const startMin = Number(parts[1]) || 0;
+      const totalSeconds = Math.round(startHour * 3600 + startMin * 60 + elapsedSeconds);
+      const wrappedSeconds = ((totalSeconds % 86400) + 86400) % 86400;
+      const hours24 = Math.floor(wrappedSeconds / 3600);
+      const minutes = Math.floor((wrappedSeconds % 3600) / 60);
+      const ampm = hours24 >= 12 ? "PM" : "AM";
+      const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+      return `${hours12}:${String(minutes).padStart(2, "0")} ${ampm}`;
+    }
+
+    function formatDurationShort(seconds) {
+      const s = Math.max(0, Math.round(seconds));
+      if (s === 0) return "Start";
+      if (s < 60) return `${s}s`;
+      const mins = Math.floor(s / 60);
+      const remSec = s % 60;
+      if (mins < 60) {
+        return remSec >= 15 ? `${mins}m ${remSec}s` : `${mins} min`;
+      }
+      const hrs = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      return `${hrs}h ${remMins}m`;
+    }
+
+    function estimateDirectLegSeconds(ptA, ptB) {
+      const R = 6371000;
+      const lat1 = (ptA.lat * Math.PI) / 180;
+      const lat2 = (ptB.lat * Math.PI) / 180;
+      const dLat = ((ptB.lat - ptA.lat) * Math.PI) / 180;
+      const dLon = ((ptB.lng - ptA.lng) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const meters = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      // Fallback at ~25 mph (11.18 m/s) when off-road
+      return meters / 11.18;
     }
 
     /* --- PASSWORD MANAGEMENT --- */
@@ -1348,7 +1482,7 @@
       await loadStudents();
     }
 
-    /* --- ROUTING MAP (Street + Satellite + OSRM Road Routing) --- */
+    /* --- ROUTING MAP (Street + Satellite + OSRM Road Routing + ETAs) --- */
     function toggleMapLayer() {
       if (!routeMapInstance || !streetBaseLayer || !satelliteBaseLayer) return;
       isSatelliteView = !isSatelliteView;
@@ -1410,6 +1544,10 @@
         const waypoints = loadRouteWaypoints(selectedBus, period);
         saveRouteWaypoints(selectedBus, period, waypoints);
 
+        const startTime = document.getElementById("routeStartTime").value || (period === "PM" ? "15:15" : "06:45");
+        const dwellSec = Math.max(0, Number(document.getElementById("stopDwellSec").value) || 0);
+        saveRouteTimingPrefs(selectedBus, period, startTime, dwellSec);
+
         renderStudents();
         await renderRouteMap({ skipFitBounds: true });
 
@@ -1436,6 +1574,8 @@
         ? sortedBuses.map(b => `<option value="${escapeHtml(b)}">Bus ${escapeHtml(b)}</option>`).join("")
         : `<option value="">No Buses Yet</option>`;
       if (currentVal && buses.has(currentVal)) busSelect.value = currentVal;
+
+      syncTimingInputsForSelection();
 
       if (!routeMapInstance) {
         streetBaseLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -2105,54 +2245,156 @@
       const res = await fetch(url);
       const json = await res.json();
       if (json.code === "Ok" && json.routes && json.routes[0]) {
-        return json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+        return {
+          coords: json.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]),
+          durationSec: Number(json.routes[0].duration) || 0,
+          snapped: true
+        };
       }
       return null;
     }
 
-    async function drawRoadRoute(stopsWithCoords, options = {}) {
-      if (stopsWithCoords.length < 2) return;
+    function renderRouteScheduleTable(selectedBus, period, scheduleRows, totalSeconds) {
+      const section = document.getElementById("routeScheduleSection");
+      const body = document.getElementById("routeScheduleBody");
+      const titleEl = document.getElementById("routeScheduleTitle");
+      const totalEl = document.getElementById("routeTotalDuration");
+      const timeHeader = document.getElementById("scheduleTimeHeader");
 
-      const { editable = false, orderedPoints = stopsWithCoords, onLineDragEnd = null } = options;
+      if (!selectedBus || scheduleRows.length === 0) {
+        section.classList.add("hidden");
+        body.innerHTML = "";
+        return;
+      }
+
+      section.classList.remove("hidden");
+      titleEl.textContent = `Bus ${selectedBus} (${period}) — Estimated Stop Schedule`;
+      timeHeader.textContent = period === "PM" ? "Est. Drop-Off / Arrival" : "Est. Pickup / Arrival";
+      totalEl.textContent = `Total Route Time: ${formatDurationShort(totalSeconds)}`;
+
+      body.innerHTML = scheduleRows.map(row => {
+        const badgeLabel = row.pointType === "start" ? "Start (S)" :
+                           row.pointType === "turnaround" ? `Turnaround (${row.orderLabel})` :
+                           row.pointType === "end" ? "End (E)" :
+                           `Stop ${row.orderLabel}`;
+        const ridersText = row.pointType !== "student"
+          ? `<span style="color:#94a3b8;">Route point</span>`
+          : escapeHtml(row.students.map(st => st.name).join(", "));
+
+        return `
+          <tr>
+            <td><strong>${escapeHtml(badgeLabel)}</strong></td>
+            <td><span class="eta-badge">${escapeHtml(row.etaText)}</span></td>
+            <td style="color:#94a3b8;">${escapeHtml(row.legText)}</td>
+            <td style="white-space:normal;min-width:180px;">${escapeHtml(row.address)}</td>
+            <td style="white-space:normal;min-width:200px;">${ridersText}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function drawRoadRouteAndComputeEtas(stopsWithCoords, options = {}) {
+      const {
+        editable = false,
+        orderedPoints = stopsWithCoords,
+        onLineDragEnd = null,
+        startTimeStr = "06:45",
+        dwellSec = 30
+      } = options;
+
+      const etaByStopKey = new Map();
+      const scheduleRows = [];
+      let elapsedSeconds = 0;
+
+      if (stopsWithCoords.length === 0) {
+        return { etaByStopKey, scheduleRows, totalSeconds: 0 };
+      }
+
+      if (stopsWithCoords.length === 1) {
+        const single = stopsWithCoords[0];
+        if (!single.isWaypoint) {
+          const etaText = formatClockTimeFromStart(startTimeStr, 0);
+          etaByStopKey.set(single.key, { etaText, legSeconds: 0 });
+          scheduleRows.push({
+            ...single,
+            etaText,
+            legText: "Start"
+          });
+        }
+        return { etaByStopKey, scheduleRows, totalSeconds: 0 };
+      }
+
       const routedPoints = buildTurnaroundForcedWaypoints(stopsWithCoords);
+      const firstPt = routedPoints[0];
+      if (!firstPt.isWaypoint && !firstPt.isTurnaroundNudge && firstPt.key) {
+        const startEta = formatClockTimeFromStart(startTimeStr, 0);
+        etaByStopKey.set(firstPt.key, { etaText: startEta, legSeconds: 0 });
+        scheduleRows.push({
+          ...firstPt,
+          etaText: startEta,
+          legText: "Start"
+        });
+      }
 
       let polyline = null;
       let usedRoadRouting = false;
+      const combinedLatLngs = [];
+      let accumLegDriveSec = 0;
 
-      try {
-        const combinedLatLngs = [];
-        for (let i = 0; i < routedPoints.length - 1; i++) {
-          const legCoords = await fetchOsrmLeg(routedPoints[i], routedPoints[i + 1]);
-          if (legCoords && legCoords.length > 0) {
-            if (combinedLatLngs.length > 0) legCoords.shift();
-            combinedLatLngs.push(...legCoords);
-          } else {
-            if (combinedLatLngs.length === 0) {
-              combinedLatLngs.push([routedPoints[i].lat, routedPoints[i].lng]);
-            }
-            combinedLatLngs.push([routedPoints[i + 1].lat, routedPoints[i + 1].lng]);
-          }
+      for (let i = 0; i < routedPoints.length - 1; i++) {
+        const ptA = routedPoints[i];
+        const ptB = routedPoints[i + 1];
+        let legResult = null;
+
+        try {
+          legResult = await fetchOsrmLeg(ptA, ptB);
+        } catch (err) {
+          console.warn("OSRM leg fallback:", err);
         }
 
-        if (combinedLatLngs.length >= 2) {
-          polyline = L.polyline(combinedLatLngs, {
-            color: "#38bdf8",
-            weight: 5,
-            opacity: 0.9
-          }).addTo(routeLayerGroup);
+        const legSec = legResult
+          ? legResult.durationSec
+          : estimateDirectLegSeconds(ptA, ptB);
+
+        if (legResult && legResult.coords.length > 0) {
           usedRoadRouting = true;
+          const coordsCopy = [...legResult.coords];
+          if (combinedLatLngs.length > 0) coordsCopy.shift();
+          combinedLatLngs.push(...coordsCopy);
+        } else {
+          if (combinedLatLngs.length === 0) {
+            combinedLatLngs.push([ptA.lat, ptA.lng]);
+          }
+          combinedLatLngs.push([ptB.lat, ptB.lng]);
         }
-      } catch (err) {
-        console.warn("OSRM leg routing fallback to direct segments:", err);
+
+        elapsedSeconds += legSec;
+        accumLegDriveSec += legSec;
+
+        if (!ptB.isWaypoint && !ptB.isTurnaroundNudge && ptB.key) {
+          const etaText = formatClockTimeFromStart(startTimeStr, elapsedSeconds);
+          const legText = `+${formatDurationShort(accumLegDriveSec)}`;
+          etaByStopKey.set(ptB.key, { etaText, legSeconds: accumLegDriveSec });
+          scheduleRows.push({
+            ...ptB,
+            etaText,
+            legText
+          });
+
+          // Add boarding/dropoff dwell buffer after student stops
+          if (ptB.pointType === "student") {
+            elapsedSeconds += dwellSec;
+          }
+          accumLegDriveSec = 0;
+        }
       }
 
-      if (!polyline) {
-        const fallbackLatLngs = routedPoints.map(s => [s.lat, s.lng]);
-        polyline = L.polyline(fallbackLatLngs, {
-          color: "#f59e0b",
-          weight: 4,
-          dashArray: "6,6",
-          opacity: 0.85
+      if (combinedLatLngs.length >= 2) {
+        polyline = L.polyline(combinedLatLngs, {
+          color: usedRoadRouting ? "#38bdf8" : "#f59e0b",
+          weight: usedRoadRouting ? 5 : 4,
+          dashArray: usedRoadRouting ? null : "6,6",
+          opacity: 0.9
         }).addTo(routeLayerGroup);
       }
 
@@ -2179,7 +2421,7 @@
         }
       }
 
-      if (editable && typeof onLineDragEnd === "function" && routeMapInstance) {
+      if (polyline && editable && typeof onLineDragEnd === "function" && routeMapInstance) {
         polyline.on("mousedown", (ev) => {
           L.DomEvent.stop(ev);
           if (ev.originalEvent && ev.originalEvent.button !== 0) return;
@@ -2258,6 +2500,8 @@
           document.addEventListener("mouseup", handleDocMouseUp, { once: true });
         });
       }
+
+      return { etaByStopKey, scheduleRows, totalSeconds: elapsedSeconds };
     }
 
     async function renderRouteMap(renderOptions = {}) {
@@ -2269,6 +2513,8 @@
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
       const editable = canEditRoutes();
+      const startTimeStr = document.getElementById("routeStartTime").value || (isPm ? "15:15" : "06:45");
+      const dwellSec = Math.max(0, Number(document.getElementById("stopDwellSec").value) || 0);
 
       const saveBtn = document.getElementById("saveRouteBtn");
       if (saveBtn) {
@@ -2370,9 +2616,42 @@
 
       document.getElementById("mapSummary").textContent = selectedBus
         ? (editable
-            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s), ${waypoints.length} route adjustment point(s) across ${studentRiderCount} rider(s). Drag route line to bend it; drag orange dots or stop pins.`
+            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s), ${waypoints.length} adjustment point(s) across ${studentRiderCount} rider(s). Calculating road ETAs...`
             : `Bus ${selectedBus} (${period}): ${groupedStops.length} point(s) across ${studentRiderCount} rider(s) (View Only).`)
         : "Select a bus and period to plot ordered stops along roads.";
+
+      const { etaByStopKey, scheduleRows, totalSeconds } = await drawRoadRouteAndComputeEtas(
+        orderedRoutePoints,
+        {
+          editable,
+          orderedPoints: orderedRoutePoints,
+          startTimeStr,
+          dwellSec,
+          onLineDragEnd: async (latLng, insertOrder) => {
+            const currentWps = loadRouteWaypoints(selectedBus, period);
+            const newWp = {
+              id: "wp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+              lat: Number(latLng.lat.toFixed(6)),
+              lng: Number(latLng.lng.toFixed(6)),
+              order: insertOrder
+            };
+            currentWps.push(newWp);
+            saveRouteWaypoints(selectedBus, period, currentWps);
+            await renderRouteMap({ skipFitBounds: true });
+            document.getElementById("mapSummary").textContent =
+              `Dragged route to add adjustment point at ${newWp.lat}, ${newWp.lng}. Drag any orange dot or stop pin to fine-tune.`;
+          }
+        }
+      );
+
+      renderRouteScheduleTable(selectedBus, period, scheduleRows, totalSeconds);
+
+      if (selectedBus && editable) {
+        const finishEta = scheduleRows.length > 0 ? scheduleRows[scheduleRows.length - 1].etaText : "";
+        document.getElementById("mapSummary").textContent =
+          `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s), ${waypoints.length} adjustment point(s), ${studentRiderCount} rider(s)` +
+          (finishEta ? ` — Est. finish: ${finishEta} (${formatDurationShort(totalSeconds)}).` : ".");
+      }
 
       const pinColors = {
         start: "#16a34a",
@@ -2400,6 +2679,12 @@
                           stop.pointType === "end" ? "End Point" :
                           `Stop ${stop.orderLabel} (${stop.students.length} rider${stop.students.length === 1 ? "" : "s"})`;
 
+        const etaInfo = etaByStopKey.get(stop.key);
+        const etaLabel = isPm ? "Est. Drop-Off" : "Est. Pickup";
+        const etaHtml = etaInfo
+          ? `<div style="margin:4px 0;"><span style="background:#0f172a;color:#38bdf8;font-weight:700;padding:2px 6px;border-radius:4px;font-size:12px;">${stop.pointType === "start" ? "Departs" : (isRouteMarker ? "Est. Arrival" : etaLabel)}: ${escapeHtml(etaInfo.etaText)}</span></div>`
+          : "";
+
         const riderNamesHtml = isRouteMarker
           ? ""
           : `<div style="margin-top:4px;">${stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>")}</div>`;
@@ -2407,6 +2692,7 @@
         const showReorderRow = stop.pointType !== "start" && stop.pointType !== "end" && Number.isFinite(Number(stop.order)) && Number(stop.order) < 997;
         const popupHtml = `
           <strong>${escapeHtml(typeTitle)}</strong><br>
+          ${etaHtml}
           ${escapeHtml(stop.address)}<br>
           ${riderNamesHtml}
           ${editable ? `
@@ -2515,25 +2801,6 @@
       if (!skipFitBounds && latLngs.length > 0) {
         routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
       }
-
-      await drawRoadRoute(orderedRoutePoints, {
-        editable,
-        orderedPoints: orderedRoutePoints,
-        onLineDragEnd: async (latLng, insertOrder) => {
-          const currentWps = loadRouteWaypoints(selectedBus, period);
-          const newWp = {
-            id: "wp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-            lat: Number(latLng.lat.toFixed(6)),
-            lng: Number(latLng.lng.toFixed(6)),
-            order: insertOrder
-          };
-          currentWps.push(newWp);
-          saveRouteWaypoints(selectedBus, period, currentWps);
-          await renderRouteMap({ skipFitBounds: true });
-          document.getElementById("mapSummary").textContent =
-            `Dragged route to add adjustment point at ${newWp.lat}, ${newWp.lng}. Drag any orange dot or stop pin to fine-tune.`;
-        }
-      });
     }
 
     checkSession();
