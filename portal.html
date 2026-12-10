@@ -1465,7 +1465,7 @@ function toggleStopTypeFields() {
       L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 3, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
     }
 
-    async function renderRouteMap() {
+ async function renderRouteMap() {
       if (!routeMapInstance || !routeLayerGroup) return;
       routeLayerGroup.clearLayers();
 
@@ -1486,18 +1486,28 @@ function toggleStopTypeFields() {
         const lng = isPm ? s.pm_lng : s.am_lng;
         if (lat == null || lng == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
+        const code = String(s.student_code || "");
+        const pointType = code.startsWith("START-") ? "start" :
+                          code.startsWith("TURN-") ? "turnaround" :
+                          code.startsWith("END-") ? "end" : "student";
+
         const rawOrder = isPm ? s.pm_stop_order : s.am_stop_order;
-        const orderNum = rawOrder != null && Number.isFinite(Number(rawOrder)) ? Number(rawOrder) : 999;
-        const orderLabel = rawOrder != null && String(rawOrder).trim() !== "" ? String(rawOrder) : "?";
+        const defaultOrder = pointType === "start" ? 0 : (pointType === "end" ? 998 : 999);
+        const orderNum = rawOrder != null && Number.isFinite(Number(rawOrder)) ? Number(rawOrder) : defaultOrder;
+        const orderLabel = rawOrder != null && String(rawOrder).trim() !== ""
+          ? String(rawOrder)
+          : (pointType === "start" ? "S" : pointType === "turnaround" ? "T" : pointType === "end" ? "E" : "?");
+
         const address = (isPm ? s.pm_address : s.am_address) || "No address listed";
         const riderName = `${s.first_name || ""} ${s.last_name || ""}`.trim() || s.student_code;
 
         const coordKey = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
-        const groupKey = `${orderNum}_${coordKey}`;
+        const groupKey = `${pointType}_${orderNum}_${coordKey}`;
 
         if (!stopGroupsMap.has(groupKey)) {
           stopGroupsMap.set(groupKey, {
             key: groupKey,
+            pointType,
             order: orderNum,
             orderLabel,
             lat: Number(lat),
@@ -1509,43 +1519,65 @@ function toggleStopTypeFields() {
 
         stopGroupsMap.get(groupKey).students.push({
           id: s.id,
+          student_code: code,
           name: riderName
         });
       });
 
       currentGroupedStopsMap = stopGroupsMap;
       const groupedStops = Array.from(stopGroupsMap.values()).sort((a, b) => a.order - b.order);
+      const studentRiderCount = busRiders.filter(s => {
+        const code = String(s.student_code || "");
+        return !code.startsWith("START-") && !code.startsWith("TURN-") && !code.startsWith("END-");
+      }).length;
 
       document.getElementById("mapSummary").textContent = selectedBus
         ? (editable
-            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s). Click map to add stop; click pin to edit/remove; drag to move.`
-            : `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s) (View Only).`)
+            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} point(s) across ${studentRiderCount} rider(s). Click map to add stop/turnaround/start/end; click pin to edit/remove; drag to move.`
+            : `Bus ${selectedBus} (${period}): ${groupedStops.length} point(s) across ${studentRiderCount} rider(s) (View Only).`)
         : "Select a bus and period to plot ordered stops along roads.";
+
+      const pinColors = {
+        start: "#16a34a",
+        turnaround: "#d97706",
+        end: "#dc2626",
+        student: "#2563eb"
+      };
 
       const latLngs = [];
       groupedStops.forEach(stop => {
         const pos = [stop.lat, stop.lng];
         latLngs.push(pos);
 
+        const bg = pinColors[stop.pointType] || "#2563eb";
         const icon = L.divIcon({
           className: "",
-          html: `<div class="stop-pin" style="${editable ? "" : "cursor:pointer;"}">${stop.orderLabel}</div>`,
+          html: `<div class="stop-pin" style="background:${bg};${editable ? "" : "cursor:pointer;"}">${stop.orderLabel}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13]
         });
 
-        const riderNamesHtml = stop.students.map(st => `• ${st.name}`).join("<br>");
+        const isRouteMarker = stop.pointType !== "student";
+        const typeTitle = stop.pointType === "start" ? "Start Point" :
+                          stop.pointType === "turnaround" ? "Turnaround" :
+                          stop.pointType === "end" ? "End Point" :
+                          `Stop ${stop.orderLabel} (${stop.students.length} rider${stop.students.length === 1 ? "" : "s"})`;
+
+        const riderNamesHtml = isRouteMarker
+          ? ""
+          : `<div style="margin-top:4px;">${stop.students.map(st => `• ${st.name}`).join("<br>")}</div>`;
+
         const safeKey = stop.key.replace(/'/g, "\\'");
         const popupHtml = `
-          <strong>Stop ${stop.orderLabel} (${stop.students.length} rider${stop.students.length === 1 ? "" : "s"})</strong><br>
+          <strong>${typeTitle}</strong><br>
           ${stop.address}<br>
-          <div style="margin-top:4px;">${riderNamesHtml}</div>
+          ${riderNamesHtml}
           ${editable ? `
             <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
-              <em>Drag pin to move stop</em>
+              <em>Drag pin to move</em>
               <div style="display:flex;gap:6px;">
-                <button type="button" class="btn-sm" style="flex:1;" onclick="openEditStopGroup('${safeKey}')">Edit Stop</button>
-                <button type="button" class="btn-sm btn-danger" style="flex:1;" onclick="removeStopGroup('${safeKey}')">Remove Stop</button>
+                <button type="button" class="btn-sm" style="flex:1;" onclick="openEditStopGroup('${safeKey}')">Edit</button>
+                <button type="button" class="btn-sm btn-danger" style="flex:1;" onclick="removeStopGroup('${safeKey}')">Remove</button>
               </div>
             </div>
           ` : ""}
@@ -1568,7 +1600,7 @@ function toggleStopTypeFields() {
 
             const { error } = await sb.from("students").update(patch).in("id", studentIds);
             if (error) {
-              document.getElementById("mapSummary").textContent = "Failed to save moved stop: " + error.message;
+              document.getElementById("mapSummary").textContent = "Failed to save moved pin: " + error.message;
               return;
             }
 
@@ -1579,7 +1611,7 @@ function toggleStopTypeFields() {
             renderStudents();
             renderRouteMap();
             document.getElementById("mapSummary").textContent =
-              `Moved Stop ${stop.orderLabel} (${studentIds.length} rider(s)) to ${roundedLat}, ${roundedLng}.`;
+              `Moved ${typeTitle} to ${roundedLat}, ${roundedLng}.`;
           });
         }
       });
