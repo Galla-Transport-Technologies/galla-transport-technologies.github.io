@@ -78,7 +78,7 @@
     <div id="portalMain" class="hidden">
       <div class="tabs">
         <button type="button" id="tabLogsBtn" class="tab-btn active" onclick="switchTab('logs')">Daily Logs & Fleet</button>
-        <button type="button" id="tabStudentsBtn" class="tab-btn" onclick="switchTab('students')">Student Roster (Edit)</button>
+        <button type="button" id="tabStudentsBtn" class="tab-btn" onclick="switchTab('students')">Student Roster</button>
         <button type="button" id="tabMapBtn" class="tab-btn" onclick="switchTab('map')">Routing Map</button>
       </div>
 
@@ -155,11 +155,11 @@
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
             <div>
               <h2 style="margin: 0;">Student Roster (<span id="studentCount">0</span>)</h2>
-              <p style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates.</p>
+              <p id="rosterSubtitle" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates.</p>
             </div>
             <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
               <input type="text" id="studentSearch" placeholder="Search name, ID, or route..." oninput="renderStudents()" style="width: 240px;" />
-              <button type="button" onclick="openStudentModal(null)">+ Add Student</button>
+              <button type="button" id="addStudentBtn" onclick="openStudentModal(null)">+ Add Student</button>
               <button type="button" class="btn-secondary" onclick="loadStudents()">Reload</button>
             </div>
           </div>
@@ -260,6 +260,7 @@
 
     const PAGE_SIZE = 50;
     let currentDistrict = null;
+    let currentUserRole = null;
     let allScans = [];
     let busSummariesList = [];
     let selectedBusFilter = null;
@@ -275,6 +276,14 @@
 
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
+    function isAdmin() {
+      return currentUserRole === "district_admin";
+    }
+
+    function canEditRoutes() {
+      return currentUserRole === "district_admin" || currentUserRole === "dispatcher";
+    }
+
     function parseBusList(val) {
       return String(val || "")
         .split(",")
@@ -282,10 +291,11 @@
         .filter(Boolean);
     }
 
-    /* --- AUTHENTICATION --- */
+    /* --- AUTHENTICATION & ROLES --- */
     async function checkSession() {
       const { data: { session } } = await sb.auth.getSession();
       if (!session) {
+        currentUserRole = null;
         document.getElementById("authCard").classList.remove("hidden");
         document.getElementById("portalMain").classList.add("hidden");
         document.getElementById("signOutBtn").classList.add("hidden");
@@ -297,15 +307,42 @@
       document.getElementById("portalMain").classList.remove("hidden");
       document.getElementById("signOutBtn").classList.remove("hidden");
 
-      const { data: districts, error } = await sb.from("districts").select("id, name, slug").limit(1);
-      if (error || !districts || districts.length === 0) {
+      const { data: membership, error: roleErr } = await sb
+        .from("district_users")
+        .select("district_id, role, full_name, districts(id, name, slug)")
+        .eq("user_id", session.user.id)
+        .single();
+
+      if (roleErr || !membership || !membership.districts) {
         document.getElementById("districtSubtitle").textContent = "No district linked to this account.";
         return;
       }
 
-      currentDistrict = districts[0];
-      document.getElementById("districtSubtitle").textContent = currentDistrict.name;
+      currentDistrict = membership.districts;
+      currentUserRole = membership.role;
+      const roleLabels = {
+        district_admin: "District Admin",
+        dispatcher: "Dispatcher",
+        driver: "Driver (View Only)"
+      };
+      const roleLabel = roleLabels[currentUserRole] || currentUserRole;
+      const userLabel = membership.full_name || session.user.email;
+
+      document.getElementById("districtSubtitle").textContent =
+        `${currentDistrict.name} — ${userLabel} (${roleLabel})`;
+
+      applyRolePermissions();
       await loadDashboard();
+    }
+
+    function applyRolePermissions() {
+      document.getElementById("addStudentBtn").classList.toggle("hidden", !isAdmin());
+      document.getElementById("tabStudentsBtn").textContent = canEditRoutes()
+        ? "Student Roster (Edit)"
+        : "Student Roster (View)";
+      document.getElementById("rosterSubtitle").textContent = canEditRoutes()
+        ? "Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates."
+        : "Read-only roster view. Contact a dispatcher or district admin to request route or stop changes.";
     }
 
     async function unlockPortal() {
@@ -337,6 +374,7 @@
     async function signOutPortal() {
       await sb.auth.signOut();
       currentDistrict = null;
+      currentUserRole = null;
       allStudents = [];
       allScans = [];
       await checkSession();
@@ -568,8 +606,8 @@
         ? filtered.map(s => `
             <tr>
               <td>
-                <button type="button" class="btn-sm" onclick="openStudentModal('${s.id}')">Edit</button>
-                <button type="button" class="btn-sm btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>
+                ${canEditRoutes() ? `<button type="button" class="btn-sm" onclick="openStudentModal('${s.id}')">Edit</button>` : `<span style="color:#64748b;font-size:0.8rem;">View Only</span>`}
+                ${isAdmin() ? `<button type="button" class="btn-sm btn-danger" onclick="deleteStudent('${s.id}')">Delete</button>` : ""}
               </td>
               <td>${s.student_code || ""}</td>
               <td>${s.first_name || ""}</td>
@@ -589,6 +627,9 @@
     }
 
     function openStudentModal(studentId) {
+      if (!canEditRoutes()) return;
+      if (!studentId && !isAdmin()) return;
+
       editingStudentId = studentId;
       document.getElementById("modalError").textContent = "";
       const s = studentId ? allStudents.find(item => item.id === studentId) : null;
@@ -624,6 +665,7 @@
     }
 
     async function saveStudent() {
+      if (!canEditRoutes()) return;
       const btn = document.getElementById("saveStudentBtn");
       const errEl = document.getElementById("modalError");
       errEl.textContent = "";
@@ -685,6 +727,7 @@
     }
 
     async function deleteStudent(studentId) {
+      if (!isAdmin()) return;
       const s = allStudents.find(item => item.id === studentId);
       const label = s ? `${s.first_name} ${s.last_name}` : "this student";
       if (!confirm(`Remove ${label} from the active roster?`)) return;
@@ -721,6 +764,7 @@
         routeLayerGroup = L.layerGroup().addTo(routeMapInstance);
 
         routeMapInstance.on("click", (e) => {
+          if (!canEditRoutes()) return;
           const selectedBus = document.getElementById("mapBusSelect").value;
           if (!selectedBus) return;
           openDropStopModal(e.latlng.lat, e.latlng.lng);
@@ -734,6 +778,7 @@
     }
 
     function openDropStopModal(lat, lng) {
+      if (!canEditRoutes()) return;
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
@@ -772,6 +817,7 @@
     }
 
     async function saveDroppedStop() {
+      if (!canEditRoutes()) return;
       const errEl = document.getElementById("dropStopError");
       const btn = document.getElementById("saveDropStopBtn");
       errEl.textContent = "";
@@ -853,6 +899,7 @@
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
+      const editable = canEditRoutes();
 
       const busRiders = allStudents.filter(s => {
         const busList = parseBusList(isPm ? s.pm_route : s.am_route);
@@ -896,7 +943,9 @@
       const groupedStops = Array.from(stopGroupsMap.values()).sort((a, b) => a.order - b.order);
 
       document.getElementById("mapSummary").textContent = selectedBus
-        ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s). Click map to add stop; drag pin to move.`
+        ? (editable
+            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s). Click map to add stop; drag pin to move.`
+            : `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s) across ${busRiders.length} rider(s) (View Only).`)
         : "Select a bus and period to plot ordered stops along roads.";
 
       const latLngs = [];
@@ -906,7 +955,7 @@
 
         const icon = L.divIcon({
           className: "",
-          html: `<div class="stop-pin">${stop.orderLabel}</div>`,
+          html: `<div class="stop-pin" style="${editable ? "" : "cursor:pointer;"}">${stop.orderLabel}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13]
         });
@@ -916,38 +965,40 @@
           <strong>Stop ${stop.orderLabel} (${stop.students.length} rider${stop.students.length === 1 ? "" : "s"})</strong><br>
           ${stop.address}<br>
           <div style="margin-top:4px;">${riderNamesHtml}</div>
-          <em>Drag pin to move stop</em>
+          ${editable ? "<em>Drag pin to move stop</em>" : ""}
         `;
 
-        const marker = L.marker(pos, { icon, draggable: true })
+        const marker = L.marker(pos, { icon, draggable: editable })
           .bindPopup(popupHtml)
           .addTo(routeLayerGroup);
 
-        marker.on("dragend", async (ev) => {
-          const { lat, lng } = ev.target.getLatLng();
-          const roundedLat = Number(lat.toFixed(6));
-          const roundedLng = Number(lng.toFixed(6));
-          const studentIds = stop.students.map(st => st.id);
+        if (editable) {
+          marker.on("dragend", async (ev) => {
+            const { lat, lng } = ev.target.getLatLng();
+            const roundedLat = Number(lat.toFixed(6));
+            const roundedLng = Number(lng.toFixed(6));
+            const studentIds = stop.students.map(st => st.id);
 
-          const patch = isPm
-            ? { pm_lat: roundedLat, pm_lng: roundedLng, updated_at: new Date().toISOString() }
-            : { am_lat: roundedLat, am_lng: roundedLng, updated_at: new Date().toISOString() };
+            const patch = isPm
+              ? { pm_lat: roundedLat, pm_lng: roundedLng, updated_at: new Date().toISOString() }
+              : { am_lat: roundedLat, am_lng: roundedLng, updated_at: new Date().toISOString() };
 
-          const { error } = await sb.from("students").update(patch).in("id", studentIds);
-          if (error) {
-            document.getElementById("mapSummary").textContent = "Failed to save moved stop: " + error.message;
-            return;
-          }
+            const { error } = await sb.from("students").update(patch).in("id", studentIds);
+            if (error) {
+              document.getElementById("mapSummary").textContent = "Failed to save moved stop: " + error.message;
+              return;
+            }
 
-          allStudents.forEach(item => {
-            if (studentIds.includes(item.id)) Object.assign(item, patch);
+            allStudents.forEach(item => {
+              if (studentIds.includes(item.id)) Object.assign(item, patch);
+            });
+
+            renderStudents();
+            renderRouteMap();
+            document.getElementById("mapSummary").textContent =
+              `Moved Stop ${stop.orderLabel} (${studentIds.length} rider(s)) to ${roundedLat}, ${roundedLng}.`;
           });
-
-          renderStudents();
-          renderRouteMap();
-          document.getElementById("mapSummary").textContent =
-            `Moved Stop ${stop.orderLabel} (${studentIds.length} rider(s)) to ${roundedLat}, ${roundedLng}.`;
-        });
+        }
       });
 
       if (latLngs.length > 0) {
@@ -956,6 +1007,8 @@
 
       await drawRoadRoute(groupedStops);
     }
-</script>
+
+    checkSession();
+  </script>
 </body>
 </html>
