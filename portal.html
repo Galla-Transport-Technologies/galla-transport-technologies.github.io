@@ -214,7 +214,7 @@
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
             <div>
               <h2 style="margin: 0;">Bus Route & Stop Map</h2>
-              <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Click the map to drop a stop pin and assign riders, or click/drag an existing pin.</p>
+              <p id="mapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Click the map to drop a stop pin and assign riders, drag the route line to bend it, or click/drag an existing pin.</p>
             </div>
             <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
               <select id="mapBusSelect" onchange="renderRouteMap()">
@@ -1494,6 +1494,91 @@
         `Removed Stop ${stop.orderLabel} (${studentIds.length} rider(s) cleared).`;
     }
 
+    async function normalizeStopOrders(period, orderedStops) {
+      const isPm = period === "PM";
+      const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
+      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 998);
+
+      for (let i = 0; i < numberedStops.length; i++) {
+        const expectedOrder = i + 1;
+        const stop = numberedStops[i];
+        if (Number(stop.order) !== expectedOrder) {
+          const ids = stop.students.map(st => st.id);
+          const patch = { [orderCol]: expectedOrder, updated_at: new Date().toISOString() };
+          const { error } = await sb
+            .from("students")
+            .update(patch)
+            .eq("district_id", currentDistrict.id)
+            .in("id", ids);
+          if (error) throw error;
+
+          stop.order = expectedOrder;
+          stop.orderLabel = String(expectedOrder);
+          allStudents.forEach(item => {
+            if (ids.includes(item.id)) Object.assign(item, patch);
+          });
+        }
+      }
+
+      return numberedStops;
+    }
+
+    async function shiftStopOrder(groupKey, direction) {
+      if (!canEditRoutes() || !currentDistrict) return;
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      const period = document.getElementById("mapPeriodSelect").value;
+      const isPm = period === "PM";
+      const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
+
+      const orderedStops = Array.from(currentGroupedStopsMap.values()).sort(comparePointsByOrder);
+      const numberedStops = orderedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 998);
+      const currentIdx = numberedStops.findIndex(st => st.key === groupKey);
+      if (currentIdx === -1) return;
+
+      const targetIdx = direction === "up" ? currentIdx - 1 : currentIdx + 1;
+      if (targetIdx < 0 || targetIdx >= numberedStops.length) return;
+
+      try {
+        await normalizeStopOrders(period, orderedStops);
+
+        const stopA = numberedStops[currentIdx];
+        const stopB = numberedStops[targetIdx];
+        const orderA = Number(stopA.order);
+        const orderB = Number(stopB.order);
+
+        const idsA = stopA.students.map(st => st.id);
+        const idsB = stopB.students.map(st => st.id);
+        const nowIso = new Date().toISOString();
+
+        const patchA = { [orderCol]: orderB, updated_at: nowIso };
+        const patchB = { [orderCol]: orderA, updated_at: nowIso };
+
+        const [{ error: errA }, { error: errB }] = await Promise.all([
+          sb.from("students").update(patchA).eq("district_id", currentDistrict.id).in("id", idsA),
+          sb.from("students").update(patchB).eq("district_id", currentDistrict.id).in("id", idsB)
+        ]);
+
+        if (errA || errB) {
+          document.getElementById("mapSummary").textContent =
+            "Failed to reorder stops: " + (errA?.message || errB?.message);
+          return;
+        }
+
+        allStudents.forEach(item => {
+          if (idsA.includes(item.id)) Object.assign(item, patchA);
+          if (idsB.includes(item.id)) Object.assign(item, patchB);
+        });
+
+        renderStudents();
+        await renderRouteMap({ skipFitBounds: true, reopenGroupKey: groupKey });
+        document.getElementById("mapSummary").textContent =
+          `Moved Stop ${orderA} ${direction} to Stop ${orderB} on Bus ${selectedBus} (${period}).`;
+      } catch (err) {
+        document.getElementById("mapSummary").textContent =
+          "Failed to reorder stops: " + (err?.message || String(err));
+      }
+    }
+
     function getWaypointStorageKey(bus, period) {
       const distId = currentDistrict?.id || "default";
       return `gtt_route_waypoints_${distId}_${bus}_${period}`;
@@ -1551,7 +1636,7 @@
     async function drawRoadRoute(stopsWithCoords, options = {}) {
       if (stopsWithCoords.length < 2) return;
 
-      const { editable = false, orderedPoints = stopsWithCoords, onLineClick = null } = options;
+      const { editable = false, orderedPoints = stopsWithCoords, onLineDragEnd = null } = options;
       const coordsParam = stopsWithCoords.map(s => `${s.lng},${s.lat}`).join(";");
       let polyline = null;
 
@@ -1573,18 +1658,90 @@
         polyline = L.polyline(fallbackLatLngs, { color: "#38bdf8", weight: 4, dashArray: "6,6", opacity: 0.75 }).addTo(routeLayerGroup);
       }
 
-      if (editable && typeof onLineClick === "function") {
-        polyline.on("click", (ev) => {
-          L.DomEvent.stopPropagation(ev);
-          const insertOrder = findInsertOrderOnRoute(ev.latlng, orderedPoints);
-          onLineClick(ev.latlng, insertOrder);
+      if (editable && typeof onLineDragEnd === "function" && routeMapInstance) {
+        polyline.on("mousedown", (ev) => {
+          L.DomEvent.stop(ev);
+          if (ev.originalEvent && ev.originalEvent.button !== 0) return;
+
+          const startLatLng = ev.latlng;
+          const insertOrder = findInsertOrderOnRoute(startLatLng, orderedPoints);
+
+          routeMapInstance.dragging.disable();
+          const mapContainer = routeMapInstance.getContainer();
+          const prevCursor = mapContainer.style.cursor;
+          mapContainer.style.cursor = "grabbing";
+
+          const dragIcon = L.divIcon({
+            className: "",
+            html: `<div class="via-pin" style="transform:scale(1.25);"></div>`,
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          });
+
+          const previewMarker = L.marker(startLatLng, {
+            icon: dragIcon,
+            interactive: false,
+            zIndexOffset: 500
+          }).addTo(routeLayerGroup);
+
+          const previewLine = L.polyline(
+            orderedPoints.map(pt => [pt.lat, pt.lng]),
+            { color: "#f59e0b", weight: 4, dashArray: "6,6", opacity: 0.9, interactive: false }
+          ).addTo(routeLayerGroup);
+
+          const getPreviewCoords = (currentPt) => {
+            const merged = [
+              ...orderedPoints.map(pt => ({ lat: pt.lat, lng: pt.lng, order: Number(pt.order ?? 0) })),
+              { lat: currentPt.lat, lng: currentPt.lng, order: insertOrder }
+            ].sort((a, b) => a.order - b.order);
+            return merged.map(pt => [pt.lat, pt.lng]);
+          };
+
+          let latestLatLng = startLatLng;
+          previewLine.setLatLngs(getPreviewCoords(latestLatLng));
+
+          let finished = false;
+          const handleMouseMove = (moveEv) => {
+            latestLatLng = moveEv.latlng;
+            previewMarker.setLatLng(latestLatLng);
+            previewLine.setLatLngs(getPreviewCoords(latestLatLng));
+          };
+
+          const cleanupAndFinish = async () => {
+            if (finished) return;
+            finished = true;
+
+            routeMapInstance.off("mousemove", handleMouseMove);
+            routeMapInstance.off("mouseup", handleMouseUp);
+            document.removeEventListener("mouseup", handleDocMouseUp);
+            mapContainer.style.cursor = prevCursor;
+            routeMapInstance.dragging.enable();
+
+            routeLayerGroup.removeLayer(previewMarker);
+            routeLayerGroup.removeLayer(previewLine);
+
+            await onLineDragEnd(latestLatLng, insertOrder);
+          };
+
+          const handleMouseUp = async (upEv) => {
+            if (upEv && upEv.latlng) latestLatLng = upEv.latlng;
+            await cleanupAndFinish();
+          };
+
+          const handleDocMouseUp = async () => {
+            await cleanupAndFinish();
+          };
+
+          routeMapInstance.on("mousemove", handleMouseMove);
+          routeMapInstance.on("mouseup", handleMouseUp);
+          document.addEventListener("mouseup", handleDocMouseUp, { once: true });
         });
       }
     }
 
     async function renderRouteMap(renderOptions = {}) {
       if (!routeMapInstance || !routeLayerGroup) return;
-      const { skipFitBounds = false } = renderOptions;
+      const { skipFitBounds = false, reopenGroupKey = null } = renderOptions;
       routeLayerGroup.clearLayers();
 
       const selectedBus = document.getElementById("mapBusSelect").value;
@@ -1631,7 +1788,9 @@
             lat: Number(lat),
             lng: Number(lng),
             address,
-            students: []
+            students: [],
+            canMoveUp: false,
+            canMoveDown: false
           });
         }
 
@@ -1644,6 +1803,12 @@
 
       currentGroupedStopsMap = stopGroupsMap;
       const groupedStops = Array.from(stopGroupsMap.values()).sort(comparePointsByOrder);
+      const numberedStops = groupedStops.filter(st => Number.isFinite(Number(st.order)) && Number(st.order) < 998);
+      numberedStops.forEach((st, idx) => {
+        st.canMoveUp = idx > 0;
+        st.canMoveDown = idx < numberedStops.length - 1;
+      });
+
       const waypoints = loadRouteWaypoints(selectedBus, period);
       const orderedRoutePoints = [
         ...groupedStops,
@@ -1657,7 +1822,7 @@
 
       document.getElementById("mapSummary").textContent = selectedBus
         ? (editable
-            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s), ${waypoints.length} route adjustment point(s) across ${studentRiderCount} rider(s). Click route line to bend/add point; drag orange dots or stop pins.`
+            ? `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s), ${waypoints.length} route adjustment point(s) across ${studentRiderCount} rider(s). Drag route line to bend it; drag orange dots or stop pins.`
             : `Bus ${selectedBus} (${period}): ${groupedStops.length} point(s) across ${studentRiderCount} rider(s) (View Only).`)
         : "Select a bus and period to plot ordered stops along roads.";
 
@@ -1691,6 +1856,7 @@
           ? ""
           : `<div style="margin-top:4px;">${stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>")}</div>`;
 
+        const showReorderRow = Number.isFinite(Number(stop.order)) && Number(stop.order) < 998;
         const popupHtml = `
           <strong>${escapeHtml(typeTitle)}</strong><br>
           ${escapeHtml(stop.address)}<br>
@@ -1698,6 +1864,12 @@
           ${editable ? `
             <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
               <em>Drag pin to move</em>
+              ${showReorderRow ? `
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn-sm" style="flex:1;" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "up")' ${stop.canMoveUp ? "" : "disabled"}>▲ Move Up</button>
+                  <button type="button" class="btn-sm" style="flex:1;" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "down")' ${stop.canMoveDown ? "" : "disabled"}>▼ Move Down</button>
+                </div>
+              ` : ""}
               <div style="display:flex;gap:6px;">
                 <button type="button" class="btn-sm" style="flex:1;" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>Edit</button>
                 <button type="button" class="btn-sm btn-danger" style="flex:1;" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>Remove</button>
@@ -1709,6 +1881,10 @@
         const marker = L.marker(pos, { icon, draggable: editable })
           .bindPopup(popupHtml)
           .addTo(routeLayerGroup);
+
+        if (reopenGroupKey && stop.key === reopenGroupKey) {
+          marker.openPopup();
+        }
 
         if (editable) {
           marker.on("dragend", async (ev) => {
@@ -1795,7 +1971,7 @@
       await drawRoadRoute(orderedRoutePoints, {
         editable,
         orderedPoints: orderedRoutePoints,
-        onLineClick: async (latLng, insertOrder) => {
+        onLineDragEnd: async (latLng, insertOrder) => {
           const currentWps = loadRouteWaypoints(selectedBus, period);
           const newWp = {
             id: "wp_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
@@ -1807,7 +1983,7 @@
           saveRouteWaypoints(selectedBus, period, currentWps);
           await renderRouteMap({ skipFitBounds: true });
           document.getElementById("mapSummary").textContent =
-            `Added route adjustment point at ${newWp.lat}, ${newWp.lng}. Drag the orange dot to adjust the route.`;
+            `Dragged route to add adjustment point at ${newWp.lat}, ${newWp.lng}. Drag any orange dot or stop pin to fine-tune.`;
         }
       });
     }
