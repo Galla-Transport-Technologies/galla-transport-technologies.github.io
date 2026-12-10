@@ -262,11 +262,15 @@
           <div class="add-staff-row">
             <div class="add-staff-field">
               <label for="newStaffEmail">Staff Email *</label>
-              <input type="email" id="newStaffEmail" placeholder="staff@macon.k12.mo.us" style="width:240px;" />
+              <input type="email" id="newStaffEmail" placeholder="staff@macon.k12.mo.us" style="width:230px;" />
             </div>
             <div class="add-staff-field">
               <label for="newStaffName">Display Name</label>
-              <input type="text" id="newStaffName" placeholder="Optional name" style="width:185px;" />
+              <input type="text" id="newStaffName" placeholder="Optional name" style="width:170px;" />
+            </div>
+            <div class="add-staff-field">
+              <label for="newStaffTempPassword">Temp Password (new users)</label>
+              <input type="text" id="newStaffTempPassword" placeholder="Min 8 chars" style="width:165px;" />
             </div>
             <div class="add-staff-field">
               <label for="newStaffRole">Role</label>
@@ -771,12 +775,14 @@
       if (!isAdmin() || !currentDistrict) return;
       const emailInput = document.getElementById("newStaffEmail");
       const nameInput = document.getElementById("newStaffName");
+      const tempPwInput = document.getElementById("newStaffTempPassword");
       const roleSelect = document.getElementById("newStaffRole");
       const btn = document.getElementById("addStaffBtn");
       const statusEl = document.getElementById("staffStatus");
 
       const email = emailInput.value.trim();
       const fullName = nameInput.value.trim();
+      const tempPassword = tempPwInput.value.trim();
       const role = roleSelect.value;
 
       if (!email) {
@@ -784,27 +790,45 @@
         return;
       }
 
-      btn.disabled = true;
-      statusEl.textContent = "Granting staff access...";
+      if (tempPassword && tempPassword.length < 8) {
+        statusEl.textContent = "Temporary password must be at least 8 characters.";
+        return;
+      }
 
-      const { error } = await sb.rpc("add_district_staff", {
-        p_district_id: currentDistrict.id,
-        p_email: email,
-        p_full_name: fullName || null,
-        p_role: role
+      btn.disabled = true;
+      statusEl.textContent = "Creating account and granting staff access...";
+
+      const { data, error } = await sb.functions.invoke("create-staff-user", {
+        body: {
+          district_id: currentDistrict.id,
+          email,
+          full_name: fullName || null,
+          role,
+          temp_password: tempPassword
+        }
       });
 
       btn.disabled = false;
 
-      if (error) {
-        statusEl.textContent = "Failed to add staff: " + error.message;
+      if (error || data?.error) {
+        let msg = data?.error || error?.message || "Failed to add staff.";
+        if (error?.context && typeof error.context.json === "function") {
+          try {
+            const errBody = await error.context.json();
+            if (errBody?.error) msg = errBody.error;
+          } catch {}
+        }
+        statusEl.textContent = "Failed to add staff: " + msg;
         return;
       }
 
       emailInput.value = "";
       nameInput.value = "";
+      tempPwInput.value = "";
       roleSelect.value = "dispatcher";
-      statusEl.textContent = `Access granted to ${email} (${role}). They will be prompted to set a new password on first sign-in.`;
+      statusEl.textContent = data?.created_new_user
+        ? `Created account for ${email} (${role}). They will be forced to set a new password on first login.`
+        : `Linked existing user ${email} (${role}) to the district.`;
       await loadStaff();
     }
 
