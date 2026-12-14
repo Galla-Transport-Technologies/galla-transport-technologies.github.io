@@ -1687,7 +1687,6 @@
       const isPm = period === "PM";
       const hideRouted = document.getElementById("hideAlreadyRoutedToggle")?.checked || false;
 
-      // Preserve any newly checked boxes if user toggles filter while editing
       const currentlyChecked = new Set(
         Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value)
       );
@@ -2036,15 +2035,34 @@
           return;
         }
 
-        const { error } = await sb
+        const { data: deletedRows, error } = await sb
           .from("students")
           .delete()
           .eq("district_id", currentDistrict.id)
-          .in("id", studentIds);
+          .in("id", studentIds)
+          .select("id");
 
-        if (error) {
-          document.getElementById("mapSummary").textContent = "Failed to delete route point: " + error.message;
-          return;
+        if (error || !deletedRows || deletedRows.length === 0) {
+          const { error: softErr } = await sb
+            .from("students")
+            .update({
+              active: false,
+              am_route: null,
+              pm_route: null,
+              am_lat: null,
+              am_lng: null,
+              pm_lat: null,
+              pm_lng: null,
+              updated_at: new Date().toISOString()
+            })
+            .eq("district_id", currentDistrict.id)
+            .in("id", studentIds);
+
+          if (softErr) {
+            document.getElementById("mapSummary").textContent =
+              "Failed to delete route point: " + (softErr.message || error?.message || "Blocked by RLS");
+            return;
+          }
         }
 
         allStudents = allStudents.filter(item => !studentIds.includes(item.id));
