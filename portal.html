@@ -58,6 +58,52 @@
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
       cursor: grab;
     }
+    .live-bus-pin {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: #facc15;
+      border: 3px solid #0f172a;
+      box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.35), 0 4px 10px rgba(0,0,0,0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      color: #0f172a;
+      cursor: pointer;
+    }
+    .live-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      background: #0f172a;
+      color: #94a3b8;
+      border: 1px solid #334155;
+    }
+    .live-status-badge.is-live {
+      background: rgba(22, 163, 74, 0.18);
+      border-color: #22c55e;
+      color: #86efac;
+    }
+    .live-status-badge.is-stale {
+      background: rgba(234, 179, 8, 0.15);
+      border-color: #eab308;
+      color: #fde047;
+    }
+    .live-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+      flex-shrink: 0;
+    }
+    .live-status-badge.is-live .live-status-dot { background: #22c55e; }
+    .live-status-badge.is-stale .live-status-dot { background: #eab308; }
     .eta-badge {
       display: inline-block;
       background: #0f172a;
@@ -388,6 +434,10 @@
               <button type="button" id="mapLayerToggleBtn" class="btn-secondary" onclick="toggleMapLayer()">Satellite View</button>
               <button type="button" id="clearWaypointsBtn" class="btn-secondary" onclick="clearRouteWaypoints()" disabled>Clear Route Waypoints</button>
               <button type="button" id="saveRouteBtn" onclick="saveCurrentRoute()" disabled>Save Route</button>
+              <span id="liveBusStatusBadge" class="live-status-badge" title="Live bus GPS status from tablet">
+                <span class="live-status-dot"></span>
+                <span id="liveBusStatusText">Live GPS: Offline</span>
+              </span>
             </div>
           </div>
           <div id="routeMap"></div>
@@ -591,6 +641,13 @@
     let editingStopOriginalOrder = null;
     let currentGroupedStopsMap = new Map();
 
+    // Live Bus GPS State
+    const LIVE_BUS_STALE_MS = 3 * 60 * 1000;
+    let liveBusMarker = null;
+    let liveBusChannel = null;
+    let lastLiveBusRow = null;
+    let liveBusStaleTimer = null;
+
     document.getElementById("datePicker").value = new Date().toLocaleDateString("en-CA");
 
     sb.auth.onAuthStateChange((event) => {
@@ -616,6 +673,10 @@
         .filter(Boolean);
     }
 
+    function normalizeLiveBusNumber(val) {
+      return String(val || "").replace(/^bus\s*/i, "").trim();
+    }
+
     function escapeHtml(str) {
       return String(str ?? "")
         .replace(/&/g, "&amp;")
@@ -627,6 +688,163 @@
 
     function jsStringLiteral(val) {
       return JSON.stringify(String(val ?? ""));
+    }
+
+    /* --- LIVE BUS GPS TRACKING --- */
+    function createLiveBusIcon(busNum) {
+      return L.divIcon({
+        className: "",
+        html: `<div class="live-bus-pin" title="Bus ${escapeHtml(busNum)} Live GPS">🚌${escapeHtml(busNum)}</div>`,
+        iconSize: [38, 38],
+        iconAnchor: [19, 19]
+      });
+    }
+
+    function updateLiveBusBadge(state, labelText) {
+      const badge = document.getElementById("liveBusStatusBadge");
+      const textEl = document.getElementById("liveBusStatusText");
+      if (!badge || !textEl) return;
+
+      badge.classList.remove("is-live", "is-stale");
+      if (state === "live") badge.classList.add("is-live");
+      if (state === "stale") badge.classList.add("is-stale");
+      textEl.textContent = labelText;
+    }
+
+    function renderLiveBusMarker(row) {
+      lastLiveBusRow = row || null;
+      const selectedBus = normalizeLiveBusNumber(document.getElementById("mapBusSelect")?.value);
+
+      if (!selectedBus || !row || !row.is_active || normalizeLiveBusNumber(row.bus_number) !== selectedBus) {
+        if (liveBusMarker && routeMapInstance && routeMapInstance.hasLayer(liveBusMarker)) {
+          routeMapInstance.removeLayer(liveBusMarker);
+        }
+        updateLiveBusBadge("offline", "Live GPS: Offline");
+        return;
+      }
+
+      const lat = Number(row.lat);
+      const lng = Number(row.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        updateLiveBusBadge("offline", "Live GPS: Offline");
+        return;
+      }
+
+      const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
+      const ageMs = updatedMs ? (Date.now() - updatedMs) : Infinity;
+
+      if (ageMs > LIVE_BUS_STALE_MS) {
+        if (liveBusMarker && routeMapInstance && routeMapInstance.hasLayer(liveBusMarker)) {
+          routeMapInstance.removeLayer(liveBusMarker);
+        }
+        const minsAgo = Number.isFinite(ageMs) ? Math.max(1, Math.round(ageMs / 60000)) : null;
+        updateLiveBusBadge("stale", minsAgo ? `Last ping ${minsAgo}m ago` : "Live GPS: Stale");
+        return;
+      }
+
+      const timeStr = new Date(updatedMs).toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+      const speedLine = row.speed_mph != null && Number.isFinite(Number(row.speed_mph))
+        ? `Speed: ${Math.round(Number(row.speed_mph))} mph<br>`
+        : "";
+      const modeLine = row.route_mode ? `Shift: ${escapeHtml(row.route_mode)}<br>` : "";
+
+      const popupHtml = `
+        <strong>Bus ${escapeHtml(selectedBus)} — LIVE GPS</strong><br>
+        ${modeLine}
+        ${speedLine}
+        Coords: ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>
+        Updated: ${escapeHtml(timeStr)}
+      `;
+
+      if (routeMapInstance) {
+        if (!liveBusMarker) {
+          liveBusMarker = L.marker([lat, lng], {
+            icon: createLiveBusIcon(selectedBus),
+            interactive: true,
+            zIndexOffset: 1000
+          })
+            .bindPopup(popupHtml)
+            .addTo(routeMapInstance);
+        } else {
+          liveBusMarker.setLatLng([lat, lng]);
+          liveBusMarker.setIcon(createLiveBusIcon(selectedBus));
+          liveBusMarker.setPopupContent(popupHtml);
+          if (!routeMapInstance.hasLayer(liveBusMarker)) {
+            liveBusMarker.addTo(routeMapInstance);
+          }
+        }
+      }
+
+      updateLiveBusBadge("live", `Live • ${timeStr}`);
+    }
+
+    async function cleanupLiveBusTracking() {
+      if (liveBusStaleTimer) {
+        clearInterval(liveBusStaleTimer);
+        liveBusStaleTimer = null;
+      }
+      if (liveBusChannel) {
+        try {
+          await sb.removeChannel(liveBusChannel);
+        } catch {}
+        liveBusChannel = null;
+      }
+      lastLiveBusRow = null;
+      if (liveBusMarker && routeMapInstance && routeMapInstance.hasLayer(liveBusMarker)) {
+        routeMapInstance.removeLayer(liveBusMarker);
+      }
+      liveBusMarker = null;
+      updateLiveBusBadge("offline", "Live GPS: Offline");
+    }
+
+    async function subscribeToLiveBus(busVal) {
+      const busNum = normalizeLiveBusNumber(busVal);
+      await cleanupLiveBusTracking();
+
+      if (!busNum || !currentSessionUserId) return;
+
+      const { data, error } = await sb
+        .from("bus_live_locations")
+        .select("*")
+        .eq("bus_number", busNum)
+        .maybeSingle();
+
+      if (error) {
+        console.warn("Live bus GPS query failed:", error.message);
+        renderLiveBusMarker(null);
+      } else {
+        renderLiveBusMarker(data);
+      }
+
+      liveBusChannel = sb
+        .channel(`bus-live-${busNum}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "bus_live_locations",
+            filter: `bus_number=eq.${busNum}`
+          },
+          (payload) => {
+            if (payload.eventType === "DELETE") {
+              renderLiveBusMarker(null);
+            } else {
+              renderLiveBusMarker(payload.new);
+            }
+          }
+        )
+        .subscribe();
+
+      liveBusStaleTimer = setInterval(() => {
+        if (lastLiveBusRow) {
+          renderLiveBusMarker(lastLiveBusRow);
+        }
+      }, 15000);
     }
 
     /* --- STUDENT CARD LABEL PRINTING --- */
@@ -834,6 +1052,8 @@
 
     async function onMapSelectionChange() {
       syncTimingInputsForSelection();
+      const selectedBus = document.getElementById("mapBusSelect").value;
+      subscribeToLiveBus(selectedBus);
       await renderRouteMap();
     }
 
@@ -1123,6 +1343,7 @@
     }
 
     async function signOutPortal() {
+      await cleanupLiveBusTracking();
       await sb.auth.signOut();
       currentSessionUserId = null;
       currentDistrict = null;
@@ -1932,6 +2153,7 @@
 
       setTimeout(() => {
         routeMapInstance.invalidateSize();
+        subscribeToLiveBus(busSelect.value);
         renderRouteMap();
       }, 100);
     }
