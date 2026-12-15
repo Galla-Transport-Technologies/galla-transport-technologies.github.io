@@ -55,7 +55,7 @@
       border-radius: 50%;
       width: 14px;
       height: 14px;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
       cursor: grab;
     }
     .eta-badge {
@@ -2022,7 +2022,6 @@
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
 
-      // Clear previous modal checkboxes immediately so selections never carry over between stops
       document.getElementById("dropStopRidersList").innerHTML = "";
 
       pendingDropLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
@@ -2535,27 +2534,52 @@
       localStorage.setItem(getWaypointStorageKey(bus, period), JSON.stringify(waypoints));
     }
 
-    function findInsertOrderOnRoute(clickLatLng, orderedPoints) {
+    function findInsertOrderOnRoute(clickLatLng, orderedPoints, legSegments = []) {
       if (!routeMapInstance || orderedPoints.length === 0) return 0.5;
-      if (orderedPoints.length === 1) return (orderedPoints[0].order ?? 0) + 0.5;
+      if (orderedPoints.length === 1) return Number(orderedPoints[0].order ?? 0) + 0.5;
 
       const clickPt = routeMapInstance.latLngToLayerPoint(clickLatLng);
-      let bestSegIndex = 0;
+      let bestFromPoint = null;
+      let bestToPoint = null;
       let bestDistSq = Infinity;
 
-      for (let i = 0; i < orderedPoints.length - 1; i++) {
-        const p1 = routeMapInstance.latLngToLayerPoint([orderedPoints[i].lat, orderedPoints[i].lng]);
-        const p2 = routeMapInstance.latLngToLayerPoint([orderedPoints[i + 1].lat, orderedPoints[i + 1].lng]);
-        const dist = L.LineUtil.pointToSegmentDistance(clickPt, p1, p2);
-        const distSq = dist * dist;
-        if (distSq < bestDistSq) {
-          bestDistSq = distSq;
-          bestSegIndex = i;
+      if (legSegments.length > 0) {
+        for (const seg of legSegments) {
+          if (seg.fromPoint?.isTurnaroundNudge || seg.toPoint?.isTurnaroundNudge) continue;
+          const coords = seg.coords || [];
+          for (let j = 0; j < coords.length - 1; j++) {
+            const p1 = routeMapInstance.latLngToLayerPoint(coords[j]);
+            const p2 = routeMapInstance.latLngToLayerPoint(coords[j + 1]);
+            const dist = L.LineUtil.pointToSegmentDistance(clickPt, p1, p2);
+            const distSq = dist * dist;
+            if (distSq < bestDistSq) {
+              bestDistSq = distSq;
+              bestFromPoint = seg.fromPoint;
+              bestToPoint = seg.toPoint;
+            }
+          }
         }
       }
 
-      const prevOrder = Number(orderedPoints[bestSegIndex].order ?? bestSegIndex);
-      const nextOrder = Number(orderedPoints[bestSegIndex + 1].order ?? (bestSegIndex + 1));
+      if (!bestFromPoint || !bestToPoint) {
+        let bestSegIndex = 0;
+        for (let i = 0; i < orderedPoints.length - 1; i++) {
+          const p1 = routeMapInstance.latLngToLayerPoint([orderedPoints[i].lat, orderedPoints[i].lng]);
+          const p2 = routeMapInstance.latLngToLayerPoint([orderedPoints[i + 1].lat, orderedPoints[i + 1].lng]);
+          const dist = L.LineUtil.pointToSegmentDistance(clickPt, p1, p2);
+          const distSq = dist * dist;
+          if (distSq < bestDistSq) {
+            bestDistSq = distSq;
+            bestSegIndex = i;
+          }
+        }
+        bestFromPoint = orderedPoints[bestSegIndex];
+        bestToPoint = orderedPoints[bestSegIndex + 1];
+      }
+
+      const prevOrder = Number(bestFromPoint.order ?? 0);
+      const nextOrder = Number(bestToPoint.order ?? (prevOrder + 1));
+      if (nextOrder <= prevOrder) return prevOrder + 0.1;
       return prevOrder + (nextOrder - prevOrder) * 0.5;
     }
 
@@ -2717,6 +2741,7 @@
       let polyline = null;
       let usedRoadRouting = false;
       const combinedLatLngs = [];
+      const legSegments = [];
       let accumLegDriveSec = 0;
 
       for (let i = 0; i < routedPoints.length - 1; i++) {
@@ -2733,6 +2758,16 @@
         const legSec = legResult
           ? legResult.durationSec
           : estimateDirectLegSeconds(ptA, ptB);
+
+        const legCoords = (legResult && legResult.coords.length > 0)
+          ? legResult.coords
+          : [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
+
+        legSegments.push({
+          fromPoint: ptA,
+          toPoint: ptB,
+          coords: legCoords
+        });
 
         if (legResult && legResult.coords.length > 0) {
           usedRoadRouting = true;
@@ -2804,7 +2839,7 @@
           if (ev.originalEvent && ev.originalEvent.button !== 0) return;
 
           const startLatLng = ev.latlng;
-          const insertOrder = findInsertOrderOnRoute(startLatLng, orderedPoints);
+          const insertOrder = findInsertOrderOnRoute(startLatLng, orderedPoints, legSegments);
 
           routeMapInstance.dragging.disable();
           const mapContainer = routeMapInstance.getContainer();
@@ -2813,9 +2848,9 @@
 
           const dragIcon = L.divIcon({
             className: "",
-            html: `<div class="via-pin" style="transform:scale(1.25);"></div>`,
-            iconSize: [14, 14],
-            iconAnchor: [7, 7]
+            html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;"><div class="via-pin" style="transform:scale(1.25);"></div></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
           });
 
           const previewMarker = L.marker(startLatLng, {
@@ -3137,9 +3172,9 @@
 
         const wpIcon = L.divIcon({
           className: "",
-          html: `<div class="via-pin" title="Drag to adjust route"></div>`,
-          iconSize: [14, 14],
-          iconAnchor: [7, 7]
+          html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;cursor:grab;" title="Drag to adjust route"><div class="via-pin"></div></div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9]
         });
 
         const wpPopup = `
@@ -3153,7 +3188,7 @@
           ` : ""}
         `;
 
-        const wpMarker = L.marker(wpPos, { icon: wpIcon, draggable: editable, zIndexOffset: -100 })
+        const wpMarker = L.marker(wpPos, { icon: wpIcon, draggable: editable, zIndexOffset: 250 })
           .bindPopup(wpPopup)
           .addTo(routeLayerGroup);
 
