@@ -2062,6 +2062,80 @@
       editingStopOriginalOrder = null;
     }
 
+    async function verifiedStudentUpdate(studentIds, patch, actionLabel) {
+      if (!Array.isArray(studentIds) || studentIds.length === 0) return [];
+      const { data, error } = await sb
+        .from("students")
+        .update(patch)
+        .eq("district_id", currentDistrict.id)
+        .in("id", studentIds)
+        .select("id, am_stop_order, pm_stop_order");
+
+      if (error) {
+        throw new Error(`${actionLabel}: ${error.message}`);
+      }
+      if (!data || data.length === 0) {
+        throw new Error(
+          `${actionLabel}: Supabase updated 0 rows (check RLS UPDATE policy on public.students for role "${currentUserRole}").`
+        );
+      }
+      return data;
+    }
+
+    async function reorderBusStopsAndPersist(selectedBus, period, movedStudentIds, targetOrder) {
+      const isPm = period === "PM";
+      const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
+      const routeCol = isPm ? "pm_route" : "am_route";
+      const latCol = isPm ? "pm_lat" : "am_lat";
+      const lngCol = isPm ? "pm_lng" : "am_lng";
+      const movedSet = new Set(movedStudentIds);
+
+      const groupsMap = new Map();
+      allStudents.forEach(s => {
+        if (!parseBusList(s[routeCol]).includes(selectedBus)) return;
+        if (s[latCol] == null) return;
+        const code = String(s.student_code || "");
+        if (code.startsWith("START-") || code.startsWith("END-")) return;
+
+        const isMovedGroup = movedSet.has(s.id);
+        const ord = Number(s[orderCol]);
+        const coordKey = `${Number(s[latCol]).toFixed(5)},${Number(s[lngCol]).toFixed(5)}`;
+        const key = isMovedGroup
+          ? "__MOVED_GROUP__"
+          : (code.startsWith("TURN-") ? `turn_${s.id}` : `grp_${Number.isFinite(ord) ? ord : 999}_${coordKey}`);
+
+        if (!groupsMap.has(key)) {
+          groupsMap.set(key, {
+            key,
+            order: Number.isFinite(ord) && ord < 997 ? ord : 999,
+            ids: []
+          });
+        }
+        groupsMap.get(key).ids.push(s.id);
+      });
+
+      const otherGroups = Array.from(groupsMap.values())
+        .filter(g => g.key !== "__MOVED_GROUP__")
+        .sort((a, b) => a.order - b.order);
+
+      const movedGroup = groupsMap.get("__MOVED_GROUP__");
+      if (movedGroup) {
+        const insertIndex = Math.max(0, Math.min(otherGroups.length, (targetOrder || otherGroups.length + 1) - 1));
+        otherGroups.splice(insertIndex, 0, movedGroup);
+      }
+
+      const nowIso = new Date().toISOString();
+      for (let i = 0; i < otherGroups.length; i++) {
+        const finalOrder = i + 1;
+        const grp = otherGroups[i];
+        const patch = { [orderCol]: finalOrder, updated_at: nowIso };
+        await verifiedStudentUpdate(grp.ids, patch, `Set Stop ${finalOrder}`);
+        allStudents.forEach(item => {
+          if (grp.ids.includes(item.id)) Object.assign(item, patch);
+        });
+      }
+    }
+
     async function saveDroppedStop() {
       if (!canEditRoutes()) return;
       const errEl = document.getElementById("dropStopError");
@@ -2094,208 +2168,158 @@
 
       btn.disabled = true;
 
-      const orderChanged = orderVal != null && orderVal !== editingStopOriginalOrder;
-      if (orderVal != null && (editingStopOriginalIds.length === 0 || orderChanged)) {
-        const orderCol = isPm ? "pm_stop_order" : "am_stop_order";
-        const routeCol = isPm ? "pm_route" : "am_route";
-        const latCol = isPm ? "pm_lat" : "am_lat";
+      try {
+        if (pointType !== "student" && editingStopOriginalIds.length === 0) {
+          const prefixMap = { start: "START", turnaround: "TURN", end: "END" };
+          const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
+          const prefix = prefixMap[pointType];
+          const pointTitle = titleMap[pointType];
+          const stamp = `${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 90 + 10)}`;
+          const pointCode = `${prefix}-${selectedBus}-${period}-${stamp}`;
 
-        const rowsToShift = allStudents.filter(s => {
-          if (editingStopOriginalIds.includes(s.id)) return false;
-          if (!parseBusList(s[routeCol]).includes(selectedBus)) return false;
-          if (s[latCol] == null) return false;
-          const ord = Number(s[orderCol]);
-          return Number.isFinite(ord) && ord >= orderVal;
-        });
-
-        for (const row of rowsToShift) {
-          const nextOrder = Number(row[orderCol]) + 1;
-          const shiftPatch = {
-            [orderCol]: nextOrder,
+          const rowPayload = {
+            district_id: currentDistrict.id,
+            student_code: pointCode,
+            first_name: pointTitle,
+            last_name: `Bus ${selectedBus} (${period})`,
+            grade: "ROUTE",
+            active: true,
+            am_route: !isPm ? selectedBus : null,
+            am_stop_order: !isPm ? orderVal : null,
+            am_address: !isPm ? (labelVal || pointTitle) : null,
+            am_lat: !isPm ? pendingDropLatLng.lat : null,
+            am_lng: !isPm ? pendingDropLatLng.lng : null,
+            pm_route: isPm ? selectedBus : null,
+            pm_stop_order: isPm ? orderVal : null,
+            pm_address: isPm ? (labelVal || pointTitle) : null,
+            pm_lat: isPm ? pendingDropLatLng.lat : null,
+            pm_lng: isPm ? pendingDropLatLng.lng : null,
             updated_at: new Date().toISOString()
           };
-          const { error: shiftErr } = await sb
+
+          const { data: inserted, error: insErr } = await sb
             .from("students")
-            .update(shiftPatch)
-            .eq("district_id", currentDistrict.id)
-            .eq("id", row.id);
-          if (shiftErr) {
-            btn.disabled = false;
-            errEl.textContent = "Failed to reorder existing stops: " + shiftErr.message;
-            return;
+            .insert(rowPayload)
+            .select()
+            .single();
+          if (insErr) throw new Error("Failed to save route point: " + insErr.message);
+
+          if (inserted) {
+            allStudents.push(inserted);
+            if (pointType === "turnaround" && orderVal != null) {
+              await reorderBusStopsAndPersist(selectedBus, period, [inserted.id], orderVal);
+            }
           }
-          Object.assign(row, shiftPatch);
-        }
-      }
 
-      if (pointType !== "student" && editingStopOriginalIds.length === 0) {
-        const prefixMap = { start: "START", turnaround: "TURN", end: "END" };
-        const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
-        const prefix = prefixMap[pointType];
-        const pointTitle = titleMap[pointType];
-        const stamp = `${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 90 + 10)}`;
-        const pointCode = `${prefix}-${selectedBus}-${period}-${stamp}`;
-
-        const rowPayload = {
-          district_id: currentDistrict.id,
-          student_code: pointCode,
-          first_name: pointTitle,
-          last_name: `Bus ${selectedBus} (${period})`,
-          grade: "ROUTE",
-          active: true,
-          am_route: !isPm ? selectedBus : null,
-          am_stop_order: !isPm ? orderVal : null,
-          am_address: !isPm ? (labelVal || pointTitle) : null,
-          am_lat: !isPm ? pendingDropLatLng.lat : null,
-          am_lng: !isPm ? pendingDropLatLng.lng : null,
-          pm_route: isPm ? selectedBus : null,
-          pm_stop_order: isPm ? orderVal : null,
-          pm_address: isPm ? (labelVal || pointTitle) : null,
-          pm_lat: isPm ? pendingDropLatLng.lat : null,
-          pm_lng: isPm ? pendingDropLatLng.lng : null,
-          updated_at: new Date().toISOString()
-        };
-
-        const { data: inserted, error: insErr } = await sb
-          .from("students")
-          .insert(rowPayload)
-          .select()
-          .single();
-        btn.disabled = false;
-
-        if (insErr) {
-          errEl.textContent = "Failed to save route point: " + insErr.message;
+          const savedLat = pendingDropLatLng.lat;
+          const savedLng = pendingDropLatLng.lng;
+          closeDropStopModal();
+          renderStudents();
+          await renderRouteMap({ skipFitBounds: true });
+          document.getElementById("mapSummary").textContent =
+            `Saved ${pointTitle} at ${savedLat}, ${savedLng} for Bus ${selectedBus} (${period}).`;
           return;
         }
 
-        if (inserted) allStudents.push(inserted);
+        if (pointType !== "student" && editingStopOriginalIds.length > 0) {
+          const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
+          const pointTitle = titleMap[pointType] || "Route Point";
+          const patch = isPm
+            ? {
+                pm_lat: pendingDropLatLng.lat,
+                pm_lng: pendingDropLatLng.lng,
+                pm_stop_order: orderVal,
+                pm_address: labelVal || pointTitle,
+                updated_at: new Date().toISOString()
+              }
+            : {
+                am_lat: pendingDropLatLng.lat,
+                am_lng: pendingDropLatLng.lng,
+                am_stop_order: orderVal,
+                am_address: labelVal || pointTitle,
+                updated_at: new Date().toISOString()
+              };
+
+          await verifiedStudentUpdate(editingStopOriginalIds, patch, `Update ${pointTitle}`);
+          allStudents.forEach(s => {
+            if (editingStopOriginalIds.includes(s.id)) Object.assign(s, patch);
+          });
+
+          if (pointType === "turnaround" && orderVal != null) {
+            await reorderBusStopsAndPersist(selectedBus, period, editingStopOriginalIds, orderVal);
+          }
+
+          const savedLat = pendingDropLatLng.lat;
+          const savedLng = pendingDropLatLng.lng;
+          closeDropStopModal();
+          renderStudents();
+          await renderRouteMap({ skipFitBounds: true });
+          document.getElementById("mapSummary").textContent =
+            `Updated ${pointTitle} at ${savedLat}, ${savedLng} for Bus ${selectedBus} (${period}).`;
+          return;
+        }
+
+        const selectedIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value);
+        const removedIds = editingStopOriginalIds.filter(id => !selectedIds.includes(id));
+
+        if (selectedIds.length === 0 && removedIds.length === 0) {
+          throw new Error("Select at least one student to assign to this stop.");
+        }
+
+        if (removedIds.length > 0) {
+          const clearPatch = isPm
+            ? { pm_lat: null, pm_lng: null, pm_stop_order: null, updated_at: new Date().toISOString() }
+            : { am_lat: null, am_lng: null, am_stop_order: null, updated_at: new Date().toISOString() };
+
+          await verifiedStudentUpdate(removedIds, clearPatch, "Unassign removed riders");
+          allStudents.forEach(s => {
+            if (removedIds.includes(s.id)) Object.assign(s, clearPatch);
+          });
+        }
+
+        if (selectedIds.length > 0) {
+          const targetOrder = orderVal != null
+            ? orderVal
+            : (editingStopOriginalOrder != null ? editingStopOriginalOrder : getNextStopOrderForBus(selectedBus, period));
+
+          const patch = isPm
+            ? {
+                pm_lat: pendingDropLatLng.lat,
+                pm_lng: pendingDropLatLng.lng,
+                pm_stop_order: targetOrder,
+                ...(labelVal ? { pm_address: labelVal } : {}),
+                updated_at: new Date().toISOString()
+              }
+            : {
+                am_lat: pendingDropLatLng.lat,
+                am_lng: pendingDropLatLng.lng,
+                am_stop_order: targetOrder,
+                ...(labelVal ? { am_address: labelVal } : {}),
+                updated_at: new Date().toISOString()
+              };
+
+          await verifiedStudentUpdate(selectedIds, patch, "Save student stop");
+          allStudents.forEach(s => {
+            if (selectedIds.includes(s.id)) Object.assign(s, patch);
+          });
+
+          await reorderBusStopsAndPersist(selectedBus, period, selectedIds, targetOrder);
+        }
+
+        const savedCount = selectedIds.length;
         const savedLat = pendingDropLatLng.lat;
         const savedLng = pendingDropLatLng.lng;
         closeDropStopModal();
         renderStudents();
         await renderRouteMap({ skipFitBounds: true });
-        document.getElementById("mapSummary").textContent =
-          `Saved ${pointTitle} at ${savedLat}, ${savedLng} for Bus ${selectedBus} (${period}).`;
-        return;
-      }
-
-      if (pointType !== "student" && editingStopOriginalIds.length > 0) {
-        const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
-        const pointTitle = titleMap[pointType] || "Route Point";
-        const patch = isPm
-          ? {
-              pm_lat: pendingDropLatLng.lat,
-              pm_lng: pendingDropLatLng.lng,
-              pm_stop_order: orderVal,
-              pm_address: labelVal || pointTitle,
-              updated_at: new Date().toISOString()
-            }
-          : {
-              am_lat: pendingDropLatLng.lat,
-              am_lng: pendingDropLatLng.lng,
-              am_stop_order: orderVal,
-              am_address: labelVal || pointTitle,
-              updated_at: new Date().toISOString()
-            };
-
-        const { error: ptErr } = await sb
-          .from("students")
-          .update(patch)
-          .eq("district_id", currentDistrict.id)
-          .in("id", editingStopOriginalIds);
+        document.getElementById("mapSummary").textContent = savedCount > 0
+          ? `Saved stop at ${savedLat}, ${savedLng} (${savedCount} rider(s) assigned and order persisted).`
+          : `Cleared all riders from stop at ${savedLat}, ${savedLng}.`;
+      } catch (err) {
+        errEl.textContent = err?.message || String(err);
+      } finally {
         btn.disabled = false;
-
-        if (ptErr) {
-          errEl.textContent = "Failed to update route point: " + ptErr.message;
-          return;
-        }
-
-        allStudents.forEach(s => {
-          if (editingStopOriginalIds.includes(s.id)) Object.assign(s, patch);
-        });
-
-        const savedLat = pendingDropLatLng.lat;
-        const savedLng = pendingDropLatLng.lng;
-        closeDropStopModal();
-        renderStudents();
-        await renderRouteMap({ skipFitBounds: true });
-        document.getElementById("mapSummary").textContent =
-          `Updated ${pointTitle} at ${savedLat}, ${savedLng} for Bus ${selectedBus} (${period}).`;
-        return;
       }
-
-      const selectedIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value);
-      const removedIds = editingStopOriginalIds.filter(id => !selectedIds.includes(id));
-
-      if (selectedIds.length === 0 && removedIds.length === 0) {
-        btn.disabled = false;
-        errEl.textContent = "Select at least one student to assign to this stop.";
-        return;
-      }
-
-      if (removedIds.length > 0) {
-        const clearPatch = isPm
-          ? { pm_lat: null, pm_lng: null, pm_stop_order: null, updated_at: new Date().toISOString() }
-          : { am_lat: null, am_lng: null, am_stop_order: null, updated_at: new Date().toISOString() };
-
-        const { error: remErr } = await sb
-          .from("students")
-          .update(clearPatch)
-          .eq("district_id", currentDistrict.id)
-          .in("id", removedIds);
-        if (remErr) {
-          btn.disabled = false;
-          errEl.textContent = "Failed to unassign removed riders: " + remErr.message;
-          return;
-        }
-        allStudents.forEach(s => {
-          if (removedIds.includes(s.id)) Object.assign(s, clearPatch);
-        });
-      }
-
-      if (selectedIds.length > 0) {
-        const patch = isPm
-          ? {
-              pm_lat: pendingDropLatLng.lat,
-              pm_lng: pendingDropLatLng.lng,
-              pm_stop_order: orderVal,
-              ...(labelVal ? { pm_address: labelVal } : {}),
-              updated_at: new Date().toISOString()
-            }
-          : {
-              am_lat: pendingDropLatLng.lat,
-              am_lng: pendingDropLatLng.lng,
-              am_stop_order: orderVal,
-              ...(labelVal ? { am_address: labelVal } : {}),
-              updated_at: new Date().toISOString()
-            };
-
-        const { error } = await sb
-          .from("students")
-          .update(patch)
-          .eq("district_id", currentDistrict.id)
-          .in("id", selectedIds);
-        if (error) {
-          btn.disabled = false;
-          errEl.textContent = "Failed to save stop: " + error.message;
-          return;
-        }
-
-        allStudents.forEach(s => {
-          if (selectedIds.includes(s.id)) Object.assign(s, patch);
-        });
-      }
-
-      btn.disabled = false;
-      const savedCount = selectedIds.length;
-      const savedLat = pendingDropLatLng.lat;
-      const savedLng = pendingDropLatLng.lng;
-      closeDropStopModal();
-      renderStudents();
-      await renderRouteMap({ skipFitBounds: true });
-      document.getElementById("mapSummary").textContent = savedCount > 0
-        ? `Saved stop at ${savedLat}, ${savedLng} (${savedCount} rider(s) assigned).`
-        : `Cleared all riders from stop at ${savedLat}, ${savedLng}.`;
     }
 
     async function removeStopGroup(groupKey) {
@@ -2400,22 +2424,15 @@
       for (let i = 0; i < numberedStops.length; i++) {
         const expectedOrder = i + 1;
         const stop = numberedStops[i];
-        if (Number(stop.order) !== expectedOrder) {
-          const ids = stop.students.map(st => st.id);
-          const patch = { [orderCol]: expectedOrder, updated_at: new Date().toISOString() };
-          const { error } = await sb
-            .from("students")
-            .update(patch)
-            .eq("district_id", currentDistrict.id)
-            .in("id", ids);
-          if (error) throw error;
+        const ids = stop.students.map(st => st.id);
+        const patch = { [orderCol]: expectedOrder, updated_at: new Date().toISOString() };
+        await verifiedStudentUpdate(ids, patch, `Save Stop ${expectedOrder}`);
 
-          stop.order = expectedOrder;
-          stop.orderLabel = String(expectedOrder);
-          allStudents.forEach(item => {
-            if (ids.includes(item.id)) Object.assign(item, patch);
-          });
-        }
+        stop.order = expectedOrder;
+        stop.orderLabel = String(expectedOrder);
+        allStudents.forEach(item => {
+          if (ids.includes(item.id)) Object.assign(item, patch);
+        });
       }
 
       return numberedStops;
@@ -2456,16 +2473,8 @@
         const patchA = { [orderCol]: orderB, updated_at: nowIso };
         const patchB = { [orderCol]: orderA, updated_at: nowIso };
 
-        const [{ error: errA }, { error: errB }] = await Promise.all([
-          sb.from("students").update(patchA).eq("district_id", currentDistrict.id).in("id", idsA),
-          sb.from("students").update(patchB).eq("district_id", currentDistrict.id).in("id", idsB)
-        ]);
-
-        if (errA || errB) {
-          document.getElementById("mapSummary").textContent =
-            "Failed to reorder stops: " + (errA?.message || errB?.message);
-          return;
-        }
+        await verifiedStudentUpdate(idsA, patchA, `Move Stop ${orderA} to ${orderB}`);
+        await verifiedStudentUpdate(idsB, patchB, `Move Stop ${orderB} to ${orderA}`);
 
         allStudents.forEach(item => {
           if (idsA.includes(item.id)) Object.assign(item, patchA);
@@ -2475,7 +2484,7 @@
         renderStudents();
         await renderRouteMap({ skipFitBounds: true, reopenGroupKey: groupKey });
         document.getElementById("mapSummary").textContent =
-          `Moved Stop ${orderA} ${direction} to Stop ${orderB} on Bus ${selectedBus} (${period}).`;
+          `Saved: Moved Stop ${orderA} ${direction} to Stop ${orderB} on Bus ${selectedBus} (${period}).`;
       } catch (err) {
         document.getElementById("mapSummary").textContent =
           "Failed to reorder stops: " + (err?.message || String(err));
@@ -3079,13 +3088,10 @@
               ? { pm_lat: roundedLat, pm_lng: roundedLng, updated_at: new Date().toISOString() }
               : { am_lat: roundedLat, am_lng: roundedLng, updated_at: new Date().toISOString() };
 
-            const { error } = await sb
-              .from("students")
-              .update(patch)
-              .eq("district_id", currentDistrict.id)
-              .in("id", studentIds);
-            if (error) {
-              document.getElementById("mapSummary").textContent = "Failed to save moved pin: " + error.message;
+            try {
+              await verifiedStudentUpdate(studentIds, patch, "Move pin");
+            } catch (err) {
+              document.getElementById("mapSummary").textContent = "Failed to save moved pin: " + (err?.message || String(err));
               return;
             }
 
