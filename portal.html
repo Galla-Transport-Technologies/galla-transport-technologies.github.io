@@ -528,7 +528,7 @@
         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.35rem;">
           <label style="margin:0;">Select Riders on This Bus to Assign to This Stop</label>
           <label style="display:inline-flex;align-items:center;gap:0.4rem;margin:0;color:#cbd5e1;font-size:0.82rem;cursor:pointer;">
-            <input type="checkbox" id="hideAlreadyRoutedToggle" onchange="renderDropStopRidersList()" style="width:auto;margin:0;" />
+            <input type="checkbox" id="hideAlreadyRoutedToggle" onchange="renderDropStopRidersList(true)" style="width:auto;margin:0;" />
             <span>Hide already routed</span>
           </label>
         </div>
@@ -1678,7 +1678,7 @@
 
       editingStudentId = studentId;
       document.getElementById("modalError").textContent = "";
-      const s = studentId ? allStudents.find(item => item.id === studentId) : null;
+      const s = studentId ? allStudents.find(item => String(item.id) === String(studentId)) : null;
       document.getElementById("modalTitle").textContent = s ? `Edit ${s.first_name} ${s.last_name}` : "Add New Student";
 
       const fields = [
@@ -1774,7 +1774,7 @@
 
     async function deleteStudent(studentId) {
       if (!isAdmin() || !currentDistrict) return;
-      const s = allStudents.find(item => item.id === studentId);
+      const s = allStudents.find(item => String(item.id) === String(studentId));
       const label = s ? `${s.first_name} ${s.last_name}` : "this student";
       if (!confirm(`Remove ${label} from the active roster?`)) return;
 
@@ -1968,16 +1968,21 @@
       }
     }
 
-    function renderDropStopRidersList() {
+    function renderDropStopRidersList(preserveDomChecks = false) {
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
       const hideRouted = document.getElementById("hideAlreadyRoutedToggle")?.checked || false;
 
-      const currentlyChecked = new Set(
-        Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value)
-      );
-      editingStopOriginalIds.forEach(id => currentlyChecked.add(id));
+      const originalIdSet = new Set(editingStopOriginalIds.map(id => String(id)));
+      const currentlyChecked = new Set(originalIdSet);
+
+      if (preserveDomChecks) {
+        currentlyChecked.clear();
+        document.querySelectorAll(".drop-rider-cb:checked").forEach(cb => {
+          currentlyChecked.add(String(cb.value));
+        });
+      }
 
       const busRiders = allStudents
         .filter(s => {
@@ -1985,7 +1990,8 @@
           if (code.startsWith("START-") || code.startsWith("TURN-") || code.startsWith("END-")) return false;
           if (!parseBusList(isPm ? s.pm_route : s.am_route).includes(selectedBus)) return false;
 
-          const isAssignedHere = editingStopOriginalIds.includes(s.id) || currentlyChecked.has(s.id);
+          const sid = String(s.id);
+          const isAssignedHere = originalIdSet.has(sid) || currentlyChecked.has(sid);
           const hasCoords = isPm ? (s.pm_lat != null && s.pm_lng != null) : (s.am_lat != null && s.am_lng != null);
           if (hideRouted && hasCoords && !isAssignedHere) return false;
           return true;
@@ -1994,15 +2000,16 @@
 
       document.getElementById("dropStopRidersList").innerHTML = busRiders.length
         ? busRiders.map(s => {
-            const isChecked = currentlyChecked.has(s.id);
+            const sid = String(s.id);
+            const isChecked = currentlyChecked.has(sid);
             const hasCoords = isPm ? (s.pm_lat != null && s.pm_lng != null) : (s.am_lat != null && s.am_lng != null);
             const curOrder = isPm ? s.pm_stop_order : s.am_stop_order;
-            const badge = editingStopOriginalIds.includes(s.id)
+            const badge = originalIdSet.has(sid)
               ? "Assigned to this stop"
               : (hasCoords ? `Stop ${curOrder ?? "?"}` : "No GPS yet");
             return `
               <label style="display:flex;align-items:center;gap:0.5rem;padding:0.35rem 0.25rem;cursor:pointer;color:#f8fafc;">
-                <input type="checkbox" class="drop-rider-cb" value="${escapeHtml(s.id)}" ${isChecked ? "checked" : ""} style="width:auto;" />
+                <input type="checkbox" class="drop-rider-cb" value="${escapeHtml(sid)}" ${isChecked ? "checked" : ""} style="width:auto;" />
                 <span>${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)} <span style="color:#94a3b8;font-size:0.8rem;">(${escapeHtml(badge)})</span></span>
               </label>
             `;
@@ -2015,8 +2022,11 @@
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
 
+      // Clear previous modal checkboxes immediately so selections never carry over between stops
+      document.getElementById("dropStopRidersList").innerHTML = "";
+
       pendingDropLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
-      editingStopOriginalIds = existingStop ? existingStop.students.map(st => st.id) : [];
+      editingStopOriginalIds = existingStop ? existingStop.students.map(st => String(st.id)) : [];
       editingStopOriginalOrder = existingStop && Number.isFinite(Number(existingStop.order)) && Number(existingStop.order) < 997
         ? Number(existingStop.order)
         : null;
@@ -2050,12 +2060,13 @@
         document.getElementById("dropStopRidersGroup").classList.add("hidden");
       }
 
-      renderDropStopRidersList();
+      renderDropStopRidersList(false);
       document.getElementById("dropStopModal").classList.remove("hidden");
     }
 
     function closeDropStopModal() {
       document.getElementById("dropStopModal").classList.add("hidden");
+      document.getElementById("dropStopRidersList").innerHTML = "";
       document.getElementById("dropStopType").disabled = false;
       pendingDropLatLng = null;
       editingStopOriginalIds = [];
@@ -2088,7 +2099,7 @@
       const routeCol = isPm ? "pm_route" : "am_route";
       const latCol = isPm ? "pm_lat" : "am_lat";
       const lngCol = isPm ? "pm_lng" : "am_lng";
-      const movedSet = new Set(movedStudentIds);
+      const movedSet = new Set(movedStudentIds.map(id => String(id)));
 
       const groupsMap = new Map();
       allStudents.forEach(s => {
@@ -2097,12 +2108,13 @@
         const code = String(s.student_code || "");
         if (code.startsWith("START-") || code.startsWith("END-")) return;
 
-        const isMovedGroup = movedSet.has(s.id);
+        const sid = String(s.id);
+        const isMovedGroup = movedSet.has(sid);
         const ord = Number(s[orderCol]);
         const coordKey = `${Number(s[latCol]).toFixed(5)},${Number(s[lngCol]).toFixed(5)}`;
         const key = isMovedGroup
           ? "__MOVED_GROUP__"
-          : (code.startsWith("TURN-") ? `turn_${s.id}` : `grp_${Number.isFinite(ord) ? ord : 999}_${coordKey}`);
+          : (code.startsWith("TURN-") ? `turn_${sid}` : `grp_${Number.isFinite(ord) ? ord : 999}_${coordKey}`);
 
         if (!groupsMap.has(key)) {
           groupsMap.set(key, {
@@ -2128,10 +2140,11 @@
       for (let i = 0; i < otherGroups.length; i++) {
         const finalOrder = i + 1;
         const grp = otherGroups[i];
+        const grpIdSet = new Set(grp.ids.map(id => String(id)));
         const patch = { [orderCol]: finalOrder, updated_at: nowIso };
         await verifiedStudentUpdate(grp.ids, patch, `Set Stop ${finalOrder}`);
         allStudents.forEach(item => {
-          if (grp.ids.includes(item.id)) Object.assign(item, patch);
+          if (grpIdSet.has(String(item.id))) Object.assign(item, patch);
         });
       }
     }
@@ -2159,7 +2172,7 @@
       }
 
       if (pointType === "student" && editingStopOriginalIds.length === 0) {
-        const previewIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value);
+        const previewIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => String(cb.value));
         if (previewIds.length === 0) {
           errEl.textContent = "Select at least one student to assign to this stop.";
           return;
@@ -2224,6 +2237,7 @@
         if (pointType !== "student" && editingStopOriginalIds.length > 0) {
           const titleMap = { start: "Start Point", turnaround: "Turnaround", end: "End Point" };
           const pointTitle = titleMap[pointType] || "Route Point";
+          const origIdSet = new Set(editingStopOriginalIds.map(id => String(id)));
           const patch = isPm
             ? {
                 pm_lat: pendingDropLatLng.lat,
@@ -2242,7 +2256,7 @@
 
           await verifiedStudentUpdate(editingStopOriginalIds, patch, `Update ${pointTitle}`);
           allStudents.forEach(s => {
-            if (editingStopOriginalIds.includes(s.id)) Object.assign(s, patch);
+            if (origIdSet.has(String(s.id))) Object.assign(s, patch);
           });
 
           if (pointType === "turnaround" && orderVal != null) {
@@ -2259,8 +2273,12 @@
           return;
         }
 
-        const selectedIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => cb.value);
-        const removedIds = editingStopOriginalIds.filter(id => !selectedIds.includes(id));
+        const selectedIds = Array.from(document.querySelectorAll(".drop-rider-cb:checked")).map(cb => String(cb.value));
+        const selectedIdSet = new Set(selectedIds);
+        const removedIds = editingStopOriginalIds
+          .map(id => String(id))
+          .filter(id => !selectedIdSet.has(id));
+        const removedIdSet = new Set(removedIds);
 
         if (selectedIds.length === 0 && removedIds.length === 0) {
           throw new Error("Select at least one student to assign to this stop.");
@@ -2273,7 +2291,7 @@
 
           await verifiedStudentUpdate(removedIds, clearPatch, "Unassign removed riders");
           allStudents.forEach(s => {
-            if (removedIds.includes(s.id)) Object.assign(s, clearPatch);
+            if (removedIdSet.has(String(s.id))) Object.assign(s, clearPatch);
           });
         }
 
@@ -2300,7 +2318,7 @@
 
           await verifiedStudentUpdate(selectedIds, patch, "Save student stop");
           allStudents.forEach(s => {
-            if (selectedIds.includes(s.id)) Object.assign(s, patch);
+            if (selectedIdSet.has(String(s.id))) Object.assign(s, patch);
           });
 
           await reorderBusStopsAndPersist(selectedBus, period, selectedIds, targetOrder);
@@ -2330,6 +2348,7 @@
       const period = document.getElementById("mapPeriodSelect").value;
       const isPm = period === "PM";
       const studentIds = stop.students.map(st => st.id);
+      const studentIdSet = new Set(studentIds.map(id => String(id)));
 
       const isRouteMarker = stop.pointType !== "student" || stop.students.some(st =>
         String(st.student_code || "").startsWith("START-") ||
@@ -2376,7 +2395,7 @@
           }
         }
 
-        allStudents = allStudents.filter(item => !studentIds.includes(item.id));
+        allStudents = allStudents.filter(item => !studentIdSet.has(String(item.id)));
         renderStudents();
         await renderRouteMap({ skipFitBounds: true });
         document.getElementById("mapSummary").textContent = `Deleted ${markerLabel}.`;
@@ -2402,7 +2421,7 @@
       }
 
       allStudents.forEach(item => {
-        if (studentIds.includes(item.id)) Object.assign(item, patch);
+        if (studentIdSet.has(String(item.id))) Object.assign(item, patch);
       });
 
       renderStudents();
@@ -2425,13 +2444,14 @@
         const expectedOrder = i + 1;
         const stop = numberedStops[i];
         const ids = stop.students.map(st => st.id);
+        const idSet = new Set(ids.map(id => String(id)));
         const patch = { [orderCol]: expectedOrder, updated_at: new Date().toISOString() };
         await verifiedStudentUpdate(ids, patch, `Save Stop ${expectedOrder}`);
 
         stop.order = expectedOrder;
         stop.orderLabel = String(expectedOrder);
         allStudents.forEach(item => {
-          if (ids.includes(item.id)) Object.assign(item, patch);
+          if (idSet.has(String(item.id))) Object.assign(item, patch);
         });
       }
 
@@ -2468,6 +2488,8 @@
 
         const idsA = stopA.students.map(st => st.id);
         const idsB = stopB.students.map(st => st.id);
+        const idSetA = new Set(idsA.map(id => String(id)));
+        const idSetB = new Set(idsB.map(id => String(id)));
         const nowIso = new Date().toISOString();
 
         const patchA = { [orderCol]: orderB, updated_at: nowIso };
@@ -2477,8 +2499,9 @@
         await verifiedStudentUpdate(idsB, patchB, `Move Stop ${orderB} to ${orderA}`);
 
         allStudents.forEach(item => {
-          if (idsA.includes(item.id)) Object.assign(item, patchA);
-          if (idsB.includes(item.id)) Object.assign(item, patchB);
+          const sid = String(item.id);
+          if (idSetA.has(sid)) Object.assign(item, patchA);
+          if (idSetB.has(sid)) Object.assign(item, patchB);
         });
 
         renderStudents();
@@ -3083,6 +3106,7 @@
             const roundedLat = Number(lat.toFixed(6));
             const roundedLng = Number(lng.toFixed(6));
             const studentIds = stop.students.map(st => st.id);
+            const studentIdSet = new Set(studentIds.map(id => String(id)));
 
             const patch = isPm
               ? { pm_lat: roundedLat, pm_lng: roundedLng, updated_at: new Date().toISOString() }
@@ -3096,7 +3120,7 @@
             }
 
             allStudents.forEach(item => {
-              if (studentIds.includes(item.id)) Object.assign(item, patch);
+              if (studentIdSet.has(String(item.id))) Object.assign(item, patch);
             });
 
             renderStudents();
