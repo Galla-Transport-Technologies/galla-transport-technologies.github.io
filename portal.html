@@ -37,7 +37,7 @@
     .roster-table td.addr-cell { white-space: normal; min-width: 150px; max-width: 210px; line-height: 1.25; }
     .roster-table td.gps-cell { font-size: 0.78rem; color: #cbd5e1; }
     .roster-table th.sticky-col, .roster-table td.sticky-col { position: sticky; left: 0; background: #1e293b; z-index: 2; }
-    .roster-table th.sticky-col-2, .roster-table td.sticky-col-2 { position: sticky; left: 108px; background: #1e293b; z-index: 2; box-shadow: 4px 0 6px -2px rgba(2, 6, 23, 0.55); }
+    .roster-table th.sticky-col-2, .roster-table td.sticky-col-2 { position: sticky; left: 132px; background: #1e293b; z-index: 2; box-shadow: 4px 0 6px -2px rgba(2, 6, 23, 0.55); }
     tr.bus-row { cursor: pointer; transition: background 0.15s; }
     tr.bus-row:hover { background: #273549; }
     tr.bus-row.selected-bus { background: #1e3a8a; border-left: 4px solid #38bdf8; }
@@ -76,6 +76,126 @@
     .add-staff-row { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .add-staff-field { display: flex; flex-direction: column; gap: 0.25rem; }
     .add-staff-field label { color: #94a3b8; font-size: 0.8rem; }
+
+    /* Thermal Sticker Print Sheet (2.25" x 1.25") */
+    #labelPrintSheet {
+      display: none;
+    }
+
+    @media print {
+      @page {
+        size: 2.25in 1.25in;
+        margin: 0;
+      }
+
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        width: 2.25in;
+      }
+
+      body > *:not(#labelPrintSheet) {
+        display: none !important;
+      }
+
+      #labelPrintSheet {
+        display: block !important;
+        margin: 0;
+        padding: 0;
+      }
+
+      .student-label-page {
+        width: 2.25in;
+        height: 1.25in;
+        box-sizing: border-box;
+        padding: 0.05in 0.06in;
+        display: grid;
+        grid-template-columns: 0.88in 0.92in 0.33in;
+        align-items: center;
+        justify-items: center;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+        background: #fff;
+        color: #000;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+
+      .student-label-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .lbl-logo-wrap {
+        width: 0.88in;
+        height: 1.15in;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .lbl-logo-wrap img {
+        width: 1.08in;
+        height: 0.82in;
+        object-fit: contain;
+        transform: rotate(-90deg);
+      }
+
+      .lbl-name-wrap {
+        width: 0.92in;
+        height: 1.15in;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .lbl-name-inner {
+        transform: rotate(-90deg);
+        width: 1.12in;
+        text-align: center;
+        font-family: "Times New Roman", Times, Georgia, serif;
+        color: #000;
+        line-height: 1.18;
+      }
+
+      .lbl-first {
+        font-size: 14pt;
+        font-weight: 400;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .lbl-last {
+        font-size: 14pt;
+        font-weight: 400;
+        margin-top: 3pt;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .lbl-footer-wrap {
+        width: 0.33in;
+        height: 1.15in;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .lbl-footer-inner {
+        transform: rotate(-90deg);
+        width: 1.14in;
+        text-align: center;
+        font-family: "Times New Roman", Times, Georgia, serif;
+        font-size: 6.5pt;
+        line-height: 1.15;
+        color: #000;
+        white-space: nowrap;
+      }
+    }
   </style>
 </head>
 <body>
@@ -196,13 +316,17 @@
               <p id="rosterSubtitle" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates.</p>
             </div>
             <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
-              <input type="text" id="studentSearch" placeholder="Search name, ID, or route..." oninput="renderStudents()" style="width: 220px;" />
+              <input type="text" id="studentSearch" placeholder="Search name, ID, or route..." oninput="renderStudents()" style="width: 210px;" />
+              <select id="rosterBusFilter" onchange="renderStudents()" title="Filter by bus number">
+                <option value="">All Buses</option>
+              </select>
               <select id="rosterRoutingFilter" onchange="renderStudents()" title="Filter by routing status">
                 <option value="all">All Students</option>
                 <option value="routed">Already Routed (AM or PM)</option>
                 <option value="fully_routed">Fully Routed (Both AM &amp; PM)</option>
                 <option value="unrouted">Unrouted / Missing Stop</option>
               </select>
+              <button type="button" id="printCardLabelsBtn" class="btn-secondary hidden" onclick="printSelectedStudentLabels()">Print Card Labels (<span id="selectedLabelCount">0</span>)</button>
               <button type="button" id="addStudentBtn" onclick="openStudentModal(null)">+ Add Student</button>
               <button type="button" class="btn-secondary" onclick="loadStudents()">Reload</button>
             </div>
@@ -214,7 +338,12 @@
             <table class="roster-table">
               <thead>
                 <tr>
-                  <th class="sticky-col" style="min-width:96px;">Actions</th>
+                  <th class="sticky-col" style="min-width:128px;">
+                    <span id="selectAllWrap" class="hidden" style="display:inline-flex;align-items:center;gap:0.35rem;margin-right:0.35rem;" title="Select/deselect all visible students">
+                      <input type="checkbox" id="selectAllRosterCb" onchange="toggleSelectAllVisibleStudents(this.checked)" style="width:auto;margin:0;cursor:pointer;" />
+                    </span>
+                    Actions
+                  </th>
                   <th class="sticky-col-2" style="min-width:140px;">Student</th>
                   <th>ID</th>
                   <th>Gr</th>
@@ -346,6 +475,9 @@
     </div>
   </div>
 
+  <!-- Thermal Label Print Container -->
+  <div id="labelPrintSheet"></div>
+
   <!-- PASSWORD MODAL -->
   <div id="passwordModal" class="modal-backdrop hidden">
     <div class="modal" style="max-width: 440px;">
@@ -428,6 +560,8 @@
     const SUPABASE_KEY = "sb_publishable_7dfeYP9g_OgvgiU-DS8f1g_khYhuH03";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    const TIGER_PAW_LOGO_URL = "tiger-paw-m.png";
+
     const PAGE_SIZE = 50;
     let currentSessionUserId = null;
     let currentDistrict = null;
@@ -442,6 +576,8 @@
     let currentDateLabel = "";
 
     let allStudents = [];
+    let selectedLabelStudentIds = new Set();
+    let currentFilteredStudents = [];
     let editingStudentId = null;
     let districtStaffList = [];
 
@@ -469,6 +605,9 @@
     function canEditRoutes() {
       return currentUserRole === "district_admin" || currentUserRole === "dispatcher" || currentUserRole === "superuser";
     }
+    function canPrintCardLabels() {
+      return currentUserRole === "district_admin" || currentUserRole === "dispatcher" || currentUserRole === "superuser";
+    }
 
     function parseBusList(val) {
       return String(val || "")
@@ -488,6 +627,131 @@
 
     function jsStringLiteral(val) {
       return JSON.stringify(String(val ?? ""));
+    }
+
+    /* --- STUDENT CARD LABEL PRINTING --- */
+    function updateLabelSelectionUi() {
+      const canPrint = canPrintCardLabels();
+      const btn = document.getElementById("printCardLabelsBtn");
+      const countEl = document.getElementById("selectedLabelCount");
+      const selectAllWrap = document.getElementById("selectAllWrap");
+      const selectAllCb = document.getElementById("selectAllRosterCb");
+
+      btn.classList.toggle("hidden", !canPrint);
+      selectAllWrap.classList.toggle("hidden", !canPrint);
+
+      if (!canPrint) return;
+
+      countEl.textContent = String(selectedLabelStudentIds.size);
+      btn.disabled = selectedLabelStudentIds.size === 0;
+
+      const visibleSelectableIds = currentFilteredStudents
+        .map(s => String(s.id))
+        .filter(Boolean);
+      if (selectAllCb) {
+        selectAllCb.checked =
+          visibleSelectableIds.length > 0 &&
+          visibleSelectableIds.every(id => selectedLabelStudentIds.has(id));
+      }
+    }
+
+    function toggleStudentLabelSelection(studentId, checked) {
+      if (!canPrintCardLabels()) return;
+      const key = String(studentId);
+      if (checked) {
+        selectedLabelStudentIds.add(key);
+      } else {
+        selectedLabelStudentIds.delete(key);
+      }
+      updateLabelSelectionUi();
+    }
+
+    function toggleSelectAllVisibleStudents(checked) {
+      if (!canPrintCardLabels()) return;
+      currentFilteredStudents.forEach(s => {
+        const key = String(s.id);
+        if (checked) {
+          selectedLabelStudentIds.add(key);
+        } else {
+          selectedLabelStudentIds.delete(key);
+        }
+      });
+      renderStudents();
+    }
+
+    function populateRosterBusFilter() {
+      const busSelect = document.getElementById("rosterBusFilter");
+      if (!busSelect) return;
+      const prevVal = busSelect.value;
+      const buses = new Set();
+
+      allStudents.forEach(s => {
+        [...parseBusList(s.am_route), ...parseBusList(s.pm_route)].forEach(b => buses.add(b));
+      });
+
+      const sorted = Array.from(buses).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+      busSelect.innerHTML = `<option value="">All Buses</option>` + sorted
+        .map(b => `<option value="${escapeHtml(b)}">Bus ${escapeHtml(b)}</option>`)
+        .join("");
+
+      if (prevVal && buses.has(prevVal)) {
+        busSelect.value = prevVal;
+      }
+    }
+
+    function printSelectedStudentLabels() {
+      if (!canPrintCardLabels()) {
+        document.getElementById("rosterStatus").textContent =
+          "Only dispatchers and administrators can print student card labels.";
+        return;
+      }
+
+      const selectedList = allStudents.filter(s => selectedLabelStudentIds.has(String(s.id)));
+      if (selectedList.length === 0) {
+        document.getElementById("rosterStatus").textContent =
+          "Select at least one student checkbox before printing card labels.";
+        return;
+      }
+
+      const sheet = document.getElementById("labelPrintSheet");
+      sheet.innerHTML = selectedList.map(stu => {
+        let firstName = String(stu.first_name || "").trim();
+        let lastName = String(stu.last_name || "").trim();
+        if (!firstName && !lastName && stu.student_code) {
+          firstName = String(stu.student_code).trim();
+        }
+
+        return `
+          <div class="student-label-page">
+            <div class="lbl-logo-wrap">
+              <img src="${escapeHtml(TIGER_PAW_LOGO_URL)}" alt="Macon R-1 Tiger Paw" />
+            </div>
+            <div class="lbl-name-wrap">
+              <div class="lbl-name-inner">
+                <div class="lbl-first">${escapeHtml(firstName)}</div>
+                <div class="lbl-last">${escapeHtml(lastName)}</div>
+              </div>
+            </div>
+            <div class="lbl-footer-wrap">
+              <div class="lbl-footer-inner">
+                Property Of Macon R-1 School<br>District
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const imgs = Array.from(sheet.querySelectorAll("img"));
+      Promise.all(imgs.map(img => {
+        if (img.complete) return Promise.resolve();
+        return new Promise(resolve => {
+          img.addEventListener("load", resolve, { once: true });
+          img.addEventListener("error", resolve, { once: true });
+          setTimeout(resolve, 600);
+        });
+      })).then(() => {
+        window.print();
+      });
     }
 
     function getPointSortRank(pt) {
@@ -812,6 +1076,12 @@
         ? "Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates."
         : "Read-only roster view. Contact a dispatcher or district admin to request route or stop changes.";
 
+      if (!canPrintCardLabels()) {
+        selectedLabelStudentIds.clear();
+      }
+      updateLabelSelectionUi();
+      renderStudents();
+
       const newRoleSelect = document.getElementById("newStaffRole");
       const hasSuperOption = Array.from(newRoleSelect.options).some(o => o.value === "superuser");
       if (isSuperuser() && !hasSuperOption) {
@@ -859,6 +1129,7 @@
       currentUserRole = null;
       mustChangePasswordRequired = false;
       isPasswordRecoveryMode = false;
+      selectedLabelStudentIds.clear();
       document.getElementById("passwordModal").classList.add("hidden");
       allStudents = [];
       allScans = [];
@@ -1332,17 +1603,26 @@
       }
 
       allStudents = fetched;
+      populateRosterBusFilter();
       statusEl.textContent = "";
       renderStudents();
     }
 
     function renderStudents() {
       const q = (document.getElementById("studentSearch").value || "").toLowerCase().trim();
+      const busFilter = document.getElementById("rosterBusFilter")?.value || "";
       const routingFilter = document.getElementById("rosterRoutingFilter")?.value || "all";
+      const showCheckboxes = canPrintCardLabels();
 
       const filtered = allStudents.filter(s => {
         const code = String(s.student_code || "");
         const isRouteMarker = code.startsWith("START-") || code.startsWith("TURN-") || code.startsWith("END-");
+        if (busFilter) {
+          const amBuses = parseBusList(s.am_route);
+          const pmBuses = parseBusList(s.pm_route);
+          if (!amBuses.includes(busFilter) && !pmBuses.includes(busFilter)) return false;
+        }
+
         const amRouted = isStudentRoutedForPeriod(s, "AM");
         const pmRouted = isStudentRoutedForPeriod(s, "PM");
 
@@ -1361,12 +1641,17 @@
         );
       });
 
+      currentFilteredStudents = filtered;
       document.getElementById("studentCount").textContent = filtered.length;
+      updateLabelSelectionUi();
 
       document.getElementById("studentBody").innerHTML = filtered.length
-        ? filtered.map(s => `
+        ? filtered.map(s => {
+            const isChecked = showCheckboxes && selectedLabelStudentIds.has(String(s.id));
+            return `
             <tr>
               <td class="sticky-col">
+                ${showCheckboxes ? `<input type="checkbox" ${isChecked ? "checked" : ""} onchange='toggleStudentLabelSelection(${jsStringLiteral(s.id)}, this.checked)' title="Select for card label print" style="width:auto;margin:0 0.35rem 0 0;cursor:pointer;" />` : ""}
                 ${canEditRoutes() ? `<button type="button" class="btn-sm" onclick='openStudentModal(${jsStringLiteral(s.id)})'>Edit</button>` : `<span style="color:#64748b;font-size:0.8rem;">View Only</span>`}
                 ${isAdmin() ? `<button type="button" class="btn-sm btn-danger" onclick='deleteStudent(${jsStringLiteral(s.id)})'>Delete</button>` : ""}
               </td>
@@ -1382,7 +1667,8 @@
               <td class="addr-cell">${escapeHtml(s.pm_address || "")}</td>
               <td class="gps-cell">${escapeHtml(formatGps(s.pm_lat, s.pm_lng))}</td>
             </tr>
-          `).join("")
+          `;
+          }).join("")
         : `<tr><td colspan="12" style="color:#94a3b8;">No matching students found.</td></tr>`;
     }
 
@@ -1502,6 +1788,7 @@
         document.getElementById("rosterStatus").textContent = "Remove failed: " + error.message;
         return;
       }
+      selectedLabelStudentIds.delete(String(studentId));
       await loadStudents();
     }
 
