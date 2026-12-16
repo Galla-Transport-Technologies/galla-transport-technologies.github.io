@@ -630,7 +630,7 @@
             <button type="button" class="subtab-btn" data-maint-sub="pretrip" onclick="switchMaintSubtab('pretrip')">Pre-Trip Inspection Logs</button>
           </div>
 
-          <!-- SUBTAB 1: Fleet Status & Out-of-Service Toggle -->
+          <!-- SUBTAB 1: Fleet Status & Odometer -->
           <div id="maint-sub-fleet" class="maint-subpanel">
             <div class="table-wrap">
               <table>
@@ -1178,10 +1178,20 @@
       "5": "#f97316", // Orange
       "6": "#818cf8", // Indigo
       "7": "#38bdf8", // Sky Blue
-      "8": "#f43f5e", // Rose
+      "8": "#06b6d4", // Cyan
       "9": "#10b981", // Emerald
-      "10": "#c084fc" // Lavender
+      "10": "#c084fc", // Lavender
+      "11": "#eab308", // Gold
+      "12": "#6366f1", // Royal Blue
+      "13": "#d946ef", // Fuchsia
+      "14": "#2dd4bf", // Mint
+      "15": "#fb923c"  // Amber
     };
+    const EXTRA_ROUTE_PALETTE = [
+      "#22c55e", "#a855f7", "#ec4899", "#14b8a6", "#f97316",
+      "#818cf8", "#38bdf8", "#06b6d4", "#10b981", "#c084fc",
+      "#eab308", "#6366f1", "#d946ef", "#2dd4bf", "#fb923c"
+    ];
 
     let liveFleetMapInstance = null;
     let liveFleetLayerGroup = null;
@@ -1251,8 +1261,7 @@
       for (let i = 0; i < cleanBus.length; i++) {
         hash = ((hash << 5) - hash + cleanBus.charCodeAt(i)) | 0;
       }
-      const hue = Math.abs(hash) % 360;
-      return `hsl(${hue}, 85%, 60%)`;
+      return EXTRA_ROUTE_PALETTE[Math.abs(hash) % EXTRA_ROUTE_PALETTE.length];
     }
 
     function normalizeRoutePeriod(val) {
@@ -1447,9 +1456,10 @@
     }
 
     async function buildRoutePolylineLatLngs(busNum, period) {
-      const { orderedPoints } = getOrderedRoutePointsForBus(busNum, period);
+      const { groupedStops, orderedPoints } = getOrderedRoutePointsForBus(busNum, period);
+      const stopCount = groupedStops.filter(g => g.pointType === "student").length;
       if (orderedPoints.length === 0) {
-        return { coords: [], usedRoadRouting: false };
+        return { coords: [], usedRoadRouting: false, stopCount: 0, pointCount: 0 };
       }
 
       const routedPoints = buildTurnaroundForcedWaypoints(orderedPoints);
@@ -1458,7 +1468,7 @@
 
       if (routedPoints.length === 1) {
         combinedLatLngs.push([routedPoints[0].lat, routedPoints[0].lng]);
-        return { coords: combinedLatLngs, usedRoadRouting: false };
+        return { coords: combinedLatLngs, usedRoadRouting: false, stopCount, pointCount: groupedStops.length };
       }
 
       for (let i = 0; i < routedPoints.length - 1; i++) {
@@ -1484,7 +1494,7 @@
         }
       }
 
-      return { coords: combinedLatLngs, usedRoadRouting };
+      return { coords: combinedLatLngs, usedRoadRouting, stopCount, pointCount: groupedStops.length };
     }
 
     async function renderLivePlannedRouteOverlay() {
@@ -1520,16 +1530,36 @@
               }));
 
       for (const item of busesToDraw) {
-        const { coords, usedRoadRouting } = await buildRoutePolylineLatLngs(item.busNum, item.period);
+        const { coords, usedRoadRouting, stopCount, pointCount } = await buildRoutePolylineLatLngs(item.busNum, item.period);
         if (coords.length >= 2) {
           const strokeColor = getPlannedRouteColor(item.busNum);
-          L.polyline(coords, {
+          const popupHtml = `
+            <div style="min-width:165px;">
+              <div style="display:flex;align-items:center;gap:0.45rem;margin-bottom:0.25rem;">
+                <span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${escapeHtml(strokeColor)};border:1px solid #0f172a;"></span>
+                <strong>Bus ${escapeHtml(item.busNum)} — ${escapeHtml(item.period)} Route</strong>
+              </div>
+              <div style="font-size:0.84rem;color:#334155;">
+                ${stopCount} student stop${stopCount === 1 ? "" : "s"} (${pointCount} total waypoint${pointCount === 1 ? "" : "s"})<br>
+                <em>Click a bus row below to zoom in</em>
+              </div>
+            </div>
+          `;
+
+          const line = L.polyline(coords, {
             color: strokeColor,
-            weight: 5,
+            weight: 6,
             dashArray: usedRoadRouting ? null : "6,6",
-            opacity: 0.85,
-            interactive: false
-          }).addTo(livePlannedRouteLayerGroup);
+            opacity: 0.88,
+            interactive: true
+          })
+            .bindPopup(popupHtml)
+            .bindTooltip(`Bus ${item.busNum} (${item.period})`, { sticky: true })
+            .addTo(livePlannedRouteLayerGroup);
+
+          line.on("mouseover", () => line.setStyle({ weight: 8, opacity: 1 }));
+          line.on("mouseout", () => line.setStyle({ weight: 6, opacity: 0.88 }));
+
           livePlannedRouteCoords.push(...coords);
         }
       }
@@ -1666,7 +1696,7 @@
       const summaryEl = document.getElementById("liveMapSummary");
       if (summaryEl) {
         if (isShowAllBuses) {
-          summaryEl.textContent = `Showing all ${combinedRows.length} district bus${combinedRows.length === 1 ? "" : "es"} (${liveCount} live, ${combinedRows.length - liveCount} inactive).`;
+          summaryEl.textContent = `Showing all ${combinedRows.length} district bus${combinedRows.length === 1 ? "" : "es"} (${liveCount} live, ${combinedRows.length - liveCount} inactive). Click any colored route line to identify the bus.`;
         } else if (liveCount > 0) {
           summaryEl.textContent = `Showing ${liveCount} active bus${liveCount === 1 ? "" : "es"} in real time.`;
         } else {
@@ -1686,6 +1716,7 @@
         tbody.innerHTML = visibleRows.length
           ? visibleRows.map(row => {
               const busNum = normalizeLiveBusNumber(row.bus_number);
+              const routeColor = getPlannedRouteColor(busNum);
               const freshness = getLiveRowFreshness(row);
               const lat = Number(row.lat);
               const lng = Number(row.lng);
@@ -1709,7 +1740,10 @@
 
               return `
                 <tr class="bus-row" onclick='zoomToLiveBus(${jsStringLiteral(busNum)})'>
-                  <td><strong>Bus ${escapeHtml(busNum)}</strong></td>
+                  <td>
+                    <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${escapeHtml(routeColor)};margin-right:0.45rem;" title="Planned route line color"></span>
+                    <strong>Bus ${escapeHtml(busNum)}</strong>
+                  </td>
                   <td>${statusHtml}</td>
                   <td>${escapeHtml(row.route_mode || "--")}</td>
                   <td>${escapeHtml(speedText)}</td>
@@ -5274,17 +5308,16 @@
           ${escapeHtml(stop.address)}<br>
           ${riderNamesHtml}
           ${editable ? `
-            <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
-              <em>Drag pin to move</em>
+            <div style="margin-top:8px;display:flex;flex-direction:column;gap:5px;">
               ${showReorderRow ? `
                 <div style="display:flex;gap:6px;">
-                  <button type="button" class="btn-sm" style="flex:1;" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "up")' ${stop.canMoveUp ? "" : "disabled"}>▲ Move Up</button>
-                  <button type="button" class="btn-sm" style="flex:1;" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "down")' ${stop.canMoveDown ? "" : "disabled"}>▼ Move Down</button>
+                  <button type="button" style="flex:1;padding:4px 8px;font-size:12px;background:#334155;color:#fff;border:none;border-radius:4px;cursor:pointer;" ${stop.canMoveUp ? "" : "disabled"} onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "up")'>↑ Move Up</button>
+                  <button type="button" style="flex:1;padding:4px 8px;font-size:12px;background:#334155;color:#fff;border:none;border-radius:4px;cursor:pointer;" ${stop.canMoveDown ? "" : "disabled"} onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "down")'>↓ Move Down</button>
                 </div>
               ` : ""}
               <div style="display:flex;gap:6px;">
-                <button type="button" class="btn-sm" style="flex:1;" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>Edit</button>
-                <button type="button" class="btn-sm btn-danger" style="flex:1;" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>Remove</button>
+                <button type="button" style="flex:1;padding:4px 8px;font-size:12px;background:#2563eb;color:#fff;border:none;border-radius:4px;cursor:pointer;" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>${isRouteMarker ? "Edit Point" : "Edit Stop / Riders"}</button>
+                <button type="button" style="padding:4px 8px;font-size:12px;background:#dc2626;color:#fff;border:none;border-radius:4px;cursor:pointer;" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>${isRouteMarker ? "Delete" : "Remove"}</button>
               </div>
             </div>
           ` : ""}
@@ -5294,27 +5327,30 @@
           .bindPopup(popupHtml)
           .addTo(routeLayerGroup);
 
-        if (reopenGroupKey && stop.key === reopenGroupKey) {
+        if (reopenGroupKey && reopenGroupKey === stop.key) {
           marker.openPopup();
         }
 
         if (editable) {
           marker.on("dragend", async (ev) => {
-            if (!currentDistrict) return;
-            const { lat, lng } = ev.target.getLatLng();
-            const roundedLat = Number(lat.toFixed(6));
-            const roundedLng = Number(lng.toFixed(6));
+            const newPos = ev.target.getLatLng();
+            const newLat = Number(newPos.lat.toFixed(6));
+            const newLng = Number(newPos.lng.toFixed(6));
             const studentIds = stop.students.map(st => st.id);
             const studentIdSet = new Set(studentIds.map(id => String(id)));
 
             const patch = isPm
-              ? { pm_lat: roundedLat, pm_lng: roundedLng, updated_at: new Date().toISOString() }
-              : { am_lat: roundedLat, am_lng: roundedLng, updated_at: new Date().toISOString() };
+              ? { pm_lat: newLat, pm_lng: newLng, updated_at: new Date().toISOString() }
+              : { am_lat: newLat, am_lng: newLng, updated_at: new Date().toISOString() };
 
-            try {
-              await verifiedStudentUpdate(studentIds, patch, "Move pin");
-            } catch (err) {
-              document.getElementById("mapSummary").textContent = "Failed to save moved pin: " + (err?.message || String(err));
+            const { error } = await sb
+              .from("students")
+              .update(patch)
+              .eq("district_id", currentDistrict.id)
+              .in("id", studentIds);
+            if (error) {
+              document.getElementById("mapSummary").textContent = "Failed to move stop: " + error.message;
+              await renderRouteMap({ skipFitBounds: true });
               return;
             }
 
@@ -5325,49 +5361,51 @@
             renderStudents();
             await renderRouteMap({ skipFitBounds: true });
             document.getElementById("mapSummary").textContent =
-              `Saved new GPS (${roundedLat}, ${roundedLng}) for ${typeTitle}.`;
+              `Moved ${typeTitle} to ${newLat}, ${newLng} (${studentIds.length} record(s) updated).`;
           });
         }
       });
 
       waypoints.forEach((wp, idx) => {
-        const wpPos = [wp.lat, wp.lng];
-        latLngs.push(wpPos);
+        const pos = [wp.lat, wp.lng];
+        latLngs.push(pos);
 
         const wpIcon = L.divIcon({
           className: "",
-          html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;" title="Route adjustment point #${idx + 1}"><div class="via-pin"></div></div>`,
+          html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;"><div class="via-pin" title="Route Adjustment Point ${idx + 1}"></div></div>`,
           iconSize: [18, 18],
           iconAnchor: [9, 9]
         });
 
         const wpPopup = `
-          <strong>Route Adjustment Point #${idx + 1}</strong><br>
-          ${wp.lat}, ${wp.lng}
-          ${editable ? `<div style="margin-top:6px;"><em>Drag dot to reshape road</em><br><button type="button" class="btn-sm btn-danger" style="margin-top:6px;" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button></div>` : ""}
+          <strong>Route Adjustment Point ${idx + 1}</strong><br>
+          ${wp.lat}, ${wp.lng}<br>
+          ${editable ? `<button type="button" style="margin-top:6px;padding:4px 8px;font-size:12px;background:#dc2626;color:#fff;border:none;border-radius:4px;cursor:pointer;" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button>` : ""}
         `;
 
-        const wpMarker = L.marker(wpPos, { icon: wpIcon, draggable: editable })
+        const wpMarker = L.marker(pos, { icon: wpIcon, draggable: editable })
           .bindPopup(wpPopup)
           .addTo(routeLayerGroup);
 
         if (editable) {
           wpMarker.on("dragend", async (ev) => {
-            const { lat, lng } = ev.target.getLatLng();
+            const newPos = ev.target.getLatLng();
             const currentWps = loadRouteWaypoints(selectedBus, period);
-            const targetWp = currentWps.find(item => item.id === wp.id);
-            if (targetWp) {
-              targetWp.lat = Number(lat.toFixed(6));
-              targetWp.lng = Number(lng.toFixed(6));
+            const target = currentWps.find(item => item.id === wp.id);
+            if (target) {
+              target.lat = Number(newPos.lat.toFixed(6));
+              target.lng = Number(newPos.lng.toFixed(6));
               saveRouteWaypoints(selectedBus, period, currentWps);
               await renderRouteMap({ skipFitBounds: true });
+              document.getElementById("mapSummary").textContent =
+                `Updated route adjustment point to ${target.lat}, ${target.lng}.`;
             }
           });
         }
       });
 
-      if (latLngs.length > 0 && !skipFitBounds) {
-        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [50, 50], maxZoom: 15 });
+      if (!skipFitBounds && latLngs.length > 0) {
+        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [45, 45], maxZoom: 15 });
       }
     }
 
