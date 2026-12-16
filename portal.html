@@ -1464,7 +1464,7 @@
     }
 
     function createLiveBusIcon(busNum, isLive = true) {
-      const statusTitle = isLive ? `Bus ${escapeHtml(busNum)} Live GPS` : `Bus ${escapeHtml(busNum)} Last Known GPS (Inactive)`;
+      const statusTitle = isLive ? `Bus ${escapeHtml(busNum)} Live GPS` : `Bus ${escapeHtml(busNum)} Last Known / Route GPS (Inactive)`;
       const inactiveClass = isLive ? "" : " is-inactive";
       return L.divIcon({
         className: "",
@@ -1474,11 +1474,53 @@
       });
     }
 
+    function getFallbackCoordsForBus(busNum) {
+      const cleanBus = normalizeLiveBusNumber(busNum);
+      if (!cleanBus || allStudents.length === 0) return null;
+
+      const matching = allStudents.filter(s => {
+        const amBuses = parseBusList(s.am_route);
+        const pmBuses = parseBusList(s.pm_route);
+        return amBuses.includes(cleanBus) || pmBuses.includes(cleanBus);
+      });
+
+      const isValidPair = (lat, lng) =>
+        lat != null && lng != null &&
+        Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) &&
+        !(Number(lat) === 0 && Number(lng) === 0);
+
+      for (const s of matching) {
+        if (isValidPair(s.am_lat, s.am_lng)) {
+          return { lat: Number(s.am_lat), lng: Number(s.am_lng), source: "AM Roster Stop" };
+        }
+        if (isValidPair(s.pm_lat, s.pm_lng)) {
+          return { lat: Number(s.pm_lat), lng: Number(s.pm_lng), source: "PM Roster Stop" };
+        }
+      }
+      return null;
+    }
+
+    function getEffectiveBusCoords(row) {
+      const lat = Number(row?.lat);
+      const lng = Number(row?.lng);
+      const hasLiveCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+      if (hasLiveCoords) {
+        return { lat, lng, isFallback: false, source: "GPS Telemetry" };
+      }
+      const fallback = getFallbackCoordsForBus(row?.bus_number);
+      if (fallback) {
+        return { lat: fallback.lat, lng: fallback.lng, isFallback: true, source: fallback.source };
+      }
+      return null;
+    }
+
     function getLiveRowFreshness(row) {
       if (!row || !row.is_active) return { status: "offline", ageMs: Infinity };
       const lat = Number(row.lat);
       const lng = Number(row.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { status: "offline", ageMs: Infinity };
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+        return { status: "offline", ageMs: Infinity };
+      }
       const updatedMs = row.updated_at ? new Date(row.updated_at).getTime() : 0;
       const ageMs = updatedMs ? (Date.now() - updatedMs) : Infinity;
       if (ageMs <= LIVE_BUS_STALE_MS) return { status: "live", ageMs, updatedMs };
@@ -1773,13 +1815,13 @@
 
     function zoomToLiveBus(busNum) {
       const normalized = normalizeLiveBusNumber(busNum);
-      const row = liveBusRowsByNumber.get(normalized);
-      if (!row || !liveFleetMapInstance) return;
-      const lat = Number(row.lat);
-      const lng = Number(row.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      if (!liveFleetMapInstance) return;
 
-      liveFleetMapInstance.setView([lat, lng], 15);
+      const row = liveBusRowsByNumber.get(normalized) || { bus_number: normalized, is_active: false };
+      const effectiveCoords = getEffectiveBusCoords(row);
+      if (!effectiveCoords) return;
+
+      liveFleetMapInstance.setView([effectiveCoords.lat, effectiveCoords.lng], 15);
       const marker = liveFleetMarkersByBus.get(normalized);
       if (marker) marker.openPopup();
     }
@@ -1833,14 +1875,12 @@
           staleCount += 1;
         }
 
-        const lat = Number(row.lat);
-        const lng = Number(row.lng);
-        const hasValidCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+        const effectiveCoords = getEffectiveBusCoords(row);
         const shouldPlotMarker =
           freshness.status === "live" ||
-          ((isShowAllBuses || Boolean(selectedBus)) && hasValidCoords);
+          ((isShowAllBuses || Boolean(selectedBus)) && Boolean(effectiveCoords));
 
-        if (shouldPlotMarker && hasValidCoords && liveFleetMapInstance && liveFleetLayerGroup) {
+        if (shouldPlotMarker && effectiveCoords && liveFleetMapInstance && liveFleetLayerGroup) {
           activeMarkerBuses.add(busNum);
           const isLive = freshness.status === "live";
 
@@ -1850,31 +1890,33 @@
                 minute: "2-digit",
                 second: "2-digit"
               })
-            : "Unknown";
+            : (effectiveCoords.isFallback ? `From ${effectiveCoords.source}` : "Unknown");
           const speedLine = row.speed_mph != null && Number.isFinite(Number(row.speed_mph))
             ? `Speed: ${Math.round(Number(row.speed_mph))} mph<br>`
             : "";
           const modeLine = row.route_mode ? `Shift: ${escapeHtml(row.route_mode)}<br>` : "";
-          const statusTitle = isLive ? "LIVE GPS" : "LAST KNOWN GPS (INACTIVE)";
+          const statusTitle = isLive
+            ? "LIVE GPS"
+            : (effectiveCoords.isFallback ? "INACTIVE (ROSTER LOCATION)" : "LAST KNOWN GPS (INACTIVE)");
 
           const popupHtml = `
             <strong>Bus ${escapeHtml(busNum)} — ${statusTitle}</strong><br>
             ${modeLine}
             ${speedLine}
-            Coords: ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>
+            Coords: ${effectiveCoords.lat.toFixed(5)}, ${effectiveCoords.lng.toFixed(5)}<br>
             Last Ping: ${escapeHtml(timeStr)}
           `;
 
           const existingMarker = liveFleetMarkersByBus.get(busNum);
           if (existingMarker) {
-            existingMarker.setLatLng([lat, lng]);
+            existingMarker.setLatLng([effectiveCoords.lat, effectiveCoords.lng]);
             existingMarker.setIcon(createLiveBusIcon(busNum, isLive));
             existingMarker.setZIndexOffset(isLive ? 1000 : 500);
             if (existingMarker.getPopup()) {
               existingMarker.setPopupContent(popupHtml);
             }
           } else {
-            const marker = L.marker([lat, lng], {
+            const marker = L.marker([effectiveCoords.lat, effectiveCoords.lng], {
               icon: createLiveBusIcon(busNum, isLive),
               interactive: true,
               zIndexOffset: isLive ? 1000 : 500
@@ -1887,7 +1929,6 @@
         }
       });
 
-      // Only remove markers no longer in the visible set so open popups stay intact
       for (const [busNum, marker] of liveFleetMarkersByBus.entries()) {
         if (!activeMarkerBuses.has(busNum)) {
           if (liveFleetLayerGroup) liveFleetLayerGroup.removeLayer(marker);
@@ -1914,7 +1955,7 @@
         if (selectedBus) {
           visibleRows = combinedRows.filter(r => normalizeLiveBusNumber(r.bus_number) === selectedBus);
         } else if (!isShowAllBuses) {
-          visibleRows = combinedRows.filter(r => liveBusRowsByNumber.has(normalizeLiveBusNumber(r.bus_number)));
+          visibleRows = combinedRows.filter(r => getLiveRowFreshness(r).status === "live");
         }
 
         tbody.innerHTML = visibleRows.length
@@ -1922,17 +1963,16 @@
               const busNum = normalizeLiveBusNumber(row.bus_number);
               const routeColor = getPlannedRouteColor(busNum);
               const freshness = getLiveRowFreshness(row);
-              const lat = Number(row.lat);
-              const lng = Number(row.lng);
-              const coordsText = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
-                ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
+              const effectiveCoords = getEffectiveBusCoords(row);
+              const coordsText = effectiveCoords
+                ? `${effectiveCoords.lat.toFixed(5)}, ${effectiveCoords.lng.toFixed(5)}${effectiveCoords.isFallback ? " (Route)" : ""}`
                 : "--";
               const speedText = row.speed_mph != null && Number.isFinite(Number(row.speed_mph))
                 ? `${Math.round(Number(row.speed_mph))} mph`
                 : "--";
               const timeText = row.updated_at
                 ? new Date(row.updated_at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })
-                : "--";
+                : (effectiveCoords?.isFallback ? "No GPS ping" : "--");
 
               let statusHtml = `<span style="color:#94a3b8;">Offline</span>`;
               if (freshness.status === "live") {
@@ -1956,7 +1996,7 @@
                 </tr>
               `;
             }).join("")
-          : `<tr><td colspan="6" style="color:#94a3b8;">No live bus telemetry rows recorded yet.</td></tr>`;
+          : `<tr><td colspan="6" style="color:#94a3b8;">${isShowAllBuses ? "No buses found in roster or live telemetry." : "No buses currently broadcasting live GPS."}</td></tr>`;
       }
 
       if (fitBounds) {
@@ -3689,9 +3729,10 @@
       document.getElementById("tabMaintenanceBtn").classList.toggle("active", tab === "maintenance");
       document.getElementById("tabStaffBtn").classList.toggle("active", tab === "staff");
 
-      if ((tab === "students" || tab === "map") && allStudents.length === 0) {
+      if ((tab === "students" || tab === "map" || tab === "livemap") && allStudents.length === 0) {
         loadStudents().then(() => {
           if (tab === "map") initOrRenderMap();
+          if (tab === "livemap") initOrRenderLiveFleetMap();
         });
       } else if (tab === "map") {
         initOrRenderMap();
@@ -5222,6 +5263,8 @@
       const totalEl = document.getElementById("routeTotalDuration");
       const timeHeader = document.getElementById("scheduleTimeHeader");
 
+      if (!section || !body) return;
+
       if (!selectedBus || scheduleRows.length === 0) {
         section.classList.add("hidden");
         body.innerHTML = "";
@@ -5230,104 +5273,110 @@
 
       section.classList.remove("hidden");
       titleEl.textContent = `Bus ${selectedBus} (${period}) — Estimated Stop Schedule`;
-      timeHeader.textContent = period === "PM" ? "Est. Drop-Off / Arrival" : "Est. Pickup / Arrival";
-      totalEl.textContent = `Total Route Time: ${formatDurationShort(totalSeconds)}`;
+      timeHeader.textContent = period === "PM" ? "Est. Drop-off" : "Est. Pickup";
+
+      const finishTime = scheduleRows[scheduleRows.length - 1]?.etaText || "--";
+      totalEl.textContent = `Total Route Time: ${formatDurationShort(totalSeconds)} • Finish: ${finishTime}`;
 
       body.innerHTML = scheduleRows.map(row => {
-        const badgeLabel = row.pointType === "start" ? "Start (S)" :
-                           row.pointType === "turnaround" ? `Turnaround (${row.orderLabel})` :
-                           row.pointType === "end" ? "End (E)" :
-                           `Stop ${row.orderLabel}`;
-        const ridersText = row.pointType !== "student"
-          ? `<span style="color:#94a3b8;">Route point</span>`
-          : escapeHtml(row.students.map(st => st.name).join(", "));
+        const typeTag =
+          row.pointType === "start" ? `<span style="color:#86efac;font-weight:700;margin-right:0.35rem;">[START]</span>` :
+          row.pointType === "turnaround" ? `<span style="color:#fde047;font-weight:700;margin-right:0.35rem;">[TURN]</span>` :
+          row.pointType === "end" ? `<span style="color:#fca5a5;font-weight:700;margin-right:0.35rem;">[END]</span>` : "";
 
         return `
           <tr>
-            <td><strong>${escapeHtml(badgeLabel)}</strong></td>
+            <td><strong>#${escapeHtml(row.orderLabel)}</strong></td>
             <td><span class="eta-badge">${escapeHtml(row.etaText)}</span></td>
-            <td style="color:#94a3b8;">${escapeHtml(row.legText)}</td>
-            <td style="white-space:normal;min-width:180px;">${escapeHtml(row.address)}</td>
-            <td style="white-space:normal;min-width:200px;">${ridersText}</td>
+            <td style="color:#94a3b8;font-size:0.86rem;">${escapeHtml(row.legDriveText)}</td>
+            <td style="white-space:normal;max-width:260px;">${typeTag}${escapeHtml(row.address)}</td>
+            <td style="white-space:normal;max-width:300px;">${escapeHtml(row.ridersText)}</td>
           </tr>
         `;
       }).join("");
     }
 
     function computeEtasFromCachedLegs(routedPoints, legResults, startTimeStr, dwellSec) {
-      const etaByStopKey = new Map();
-      const scheduleRows = [];
-      let elapsedSeconds = 0;
+      let elapsedSec = 0;
+      const legSecondsByIndex = [];
 
-      if (!routedPoints || routedPoints.length === 0) {
-        return { etaByStopKey, scheduleRows, totalSeconds: 0 };
-      }
-
-      const firstPt = routedPoints[0];
-      if (!firstPt.isWaypoint && !firstPt.isTurnaroundNudge && firstPt.key) {
-        const startEta = formatClockTimeFromStart(startTimeStr, 0);
-        etaByStopKey.set(firstPt.key, { etaText: startEta, legSeconds: 0 });
-        scheduleRows.push({
-          ...firstPt,
-          etaText: startEta,
-          legText: "Start"
-        });
-      }
-
-      let accumLegDriveSec = 0;
       for (let i = 0; i < routedPoints.length - 1; i++) {
-        const ptA = routedPoints[i];
-        const ptB = routedPoints[i + 1];
-        const legResult = legResults[i];
-        const legSec = legResult
-          ? legResult.durationSec
-          : estimateDirectLegSeconds(ptA, ptB);
+        const legRes = legResults[i];
+        const legSec = (legRes && legRes.durationSec > 0)
+          ? legRes.durationSec
+          : estimateDirectLegSeconds(routedPoints[i], routedPoints[i + 1]);
+        legSecondsByIndex.push(legSec);
+      }
 
-        elapsedSeconds += legSec;
-        accumLegDriveSec += legSec;
+      const scheduleRows = [];
+      let legCursor = 0;
 
-        if (!ptB.isWaypoint && !ptB.isTurnaroundNudge && ptB.key) {
-          const etaText = formatClockTimeFromStart(startTimeStr, elapsedSeconds);
-          etaByStopKey.set(ptB.key, { etaText, legSeconds: accumLegDriveSec });
+      for (let i = 0; i < routedPoints.length; i++) {
+        const pt = routedPoints[i];
+        if (pt.isTurnaroundNudge) continue;
+
+        if (i > 0) {
+          elapsedSec += legSecondsByIndex[i - 1] || 0;
+        }
+
+        const arrivalSec = elapsedSec;
+        const etaText = formatClockTimeFromStart(startTimeStr, arrivalSec);
+
+        if (!pt.isWaypoint) {
+          const isStudentStop = pt.pointType === "student";
+          const legDriveText = legCursor === 0
+            ? "Route Start"
+            : `${formatDurationShort(legSecondsByIndex[i - 1] || 0)}${pt.usedFallback ? " (est.)" : ""}`;
+          const ridersText = isStudentStop
+            ? (pt.students || []).map(st => st.name).join(", ")
+            : (pt.pointType === "start" ? "Route Origin" : pt.pointType === "turnaround" ? "Turnaround Point" : "Route Destination");
+
           scheduleRows.push({
-            ...ptB,
+            orderLabel: pt.orderLabel,
+            pointType: pt.pointType,
             etaText,
-            legText: `+${formatDurationShort(accumLegDriveSec)}`
+            legDriveText,
+            address: pt.address || "No address listed",
+            ridersText
           });
 
-          if (ptB.pointType === "student") {
-            elapsedSeconds += dwellSec;
+          if (isStudentStop && dwellSec > 0) {
+            elapsedSec += dwellSec;
           }
-          accumLegDriveSec = 0;
+          legCursor += 1;
         }
       }
 
-      return { etaByStopKey, scheduleRows, totalSeconds: elapsedSeconds };
+      return { scheduleRows, totalSeconds: elapsedSec };
     }
 
     async function renderRouteMap(options = {}) {
       if (!routeMapInstance || !routeLayerGroup) return;
       const { skipFitBounds = false, reopenGroupKey = null } = options;
+
       routeLayerGroup.clearLayers();
       currentGroupedStopsMap.clear();
       lastRenderedRouteTimingState = null;
 
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
-      const startTime = document.getElementById("routeStartTime").value || (period === "PM" ? "15:15" : "06:45");
-      const dwellSec = Math.max(0, Number(document.getElementById("stopDwellSec").value) || 0);
       const isPm = period === "PM";
-      const editable = canEditRoutes();
+      const summaryEl = document.getElementById("mapSummary");
+      const saveBtn = document.getElementById("saveRouteBtn");
+      const clearWpBtn = document.getElementById("clearWaypointsBtn");
       const waypoints = selectedBus ? loadRouteWaypoints(selectedBus, period) : [];
 
-      document.getElementById("clearWaypointsBtn").disabled = !editable || !selectedBus || waypoints.length === 0;
-      document.getElementById("saveRouteBtn").disabled = !editable || !selectedBus;
+      saveBtn.disabled = !canEditRoutes() || !selectedBus;
+      clearWpBtn.disabled = !canEditRoutes() || !selectedBus || waypoints.length === 0;
 
       if (!selectedBus) {
-        document.getElementById("mapSummary").textContent = "Select a bus to view or edit stops on the map.";
+        summaryEl.textContent = "Select a bus to view or edit stops on the map.";
         renderRouteScheduleTable("", period, [], 0);
         return;
       }
+
+      const startTime = document.getElementById("routeStartTime").value || (isPm ? "15:15" : "06:45");
+      const dwellSec = Math.max(0, Number(document.getElementById("stopDwellSec").value) || 0);
 
       const busRiders = allStudents.filter(s => {
         const busList = parseBusList(isPm ? s.pm_route : s.am_route);
@@ -5381,7 +5430,6 @@
             students: []
           });
         }
-
         stopGroupsMap.get(groupKey).students.push({
           id: s.id,
           student_code: code,
@@ -5390,265 +5438,276 @@
       });
 
       const groupedStops = Array.from(stopGroupsMap.values()).sort(comparePointsByOrder);
-      groupedStops.forEach(g => currentGroupedStopsMap.set(g.key, g));
+      groupedStops.forEach(stop => currentGroupedStopsMap.set(stop.key, stop));
 
-      const orderedPoints = [
-        ...groupedStops,
-        ...waypoints.map(wp => ({ ...wp, isWaypoint: true }))
-      ].sort(comparePointsByOrder);
-
-      const bounds = [];
-      const legSegments = [];
-      let usedRoadRouting = false;
-      let etaByStopKey = new Map();
-      let scheduleRows = [];
-      let totalRouteSeconds = 0;
-
-      if (orderedPoints.length > 1) {
-        const routedPoints = buildTurnaroundForcedWaypoints(orderedPoints);
-        const legResults = await fetchAllOsrmLegsParallel(routedPoints);
-
-        const computed = computeEtasFromCachedLegs(routedPoints, legResults, startTime, dwellSec);
-        etaByStopKey = computed.etaByStopKey;
-        scheduleRows = computed.scheduleRows;
-        totalRouteSeconds = computed.totalSeconds;
-
-        const combinedLatLngs = [];
-
-        for (let i = 0; i < routedPoints.length - 1; i++) {
-          const ptA = routedPoints[i];
-          const ptB = routedPoints[i + 1];
-          const legResult = legResults[i];
-          let segCoords;
-
-          if (legResult && legResult.coords.length > 0) {
-            usedRoadRouting = true;
-            segCoords = legResult.coords;
-          } else {
-            segCoords = [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
-          }
-
-          legSegments.push({ fromPoint: ptA, toPoint: ptB, coords: segCoords });
-
-          const coordsCopy = [...segCoords];
-          if (combinedLatLngs.length > 0) coordsCopy.shift();
-          combinedLatLngs.push(...coordsCopy);
-        }
-
-        if (combinedLatLngs.length > 0) {
-          L.polyline(combinedLatLngs, {
-            renderer: routeCanvasRenderer,
-            color: "#38bdf8",
-            weight: 6,
-            dashArray: usedRoadRouting ? null : "6,6",
-            opacity: 0.9,
-            interactive: editable
-          })
-            .on("click", (e) => {
-              if (!editable) return;
-              L.DomEvent.stopPropagation(e);
-              const insertOrder = findInsertOrderOnRoute(e.latlng, orderedPoints, legSegments);
-              const newWp = {
-                id: `wp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-                order: insertOrder,
-                lat: Number(e.latlng.lat.toFixed(6)),
-                lng: Number(e.latlng.lng.toFixed(6))
-              };
-              const updated = [...waypoints, newWp];
-              saveRouteWaypoints(selectedBus, period, updated);
-              renderRouteMap({ skipFitBounds: true });
-              document.getElementById("mapSummary").textContent =
-                `Added route bend point at ${newWp.lat}, ${newWp.lng}. Drag it to snap the road line.`;
-            })
-            .addTo(routeLayerGroup);
-
-          combinedLatLngs.forEach(c => bounds.push(c));
-        }
-      } else if (orderedPoints.length === 1) {
-        const onlyPt = orderedPoints[0];
-        if (!onlyPt.isWaypoint && onlyPt.key) {
-          const startEta = formatClockTimeFromStart(startTime, 0);
-          etaByStopKey.set(onlyPt.key, { etaText: startEta, legSeconds: 0 });
-          scheduleRows.push({ ...onlyPt, etaText: startEta, legText: "Start" });
-        }
-      }
-
-      renderRouteScheduleTable(selectedBus, period, scheduleRows, totalRouteSeconds);
-
-      waypoints.forEach((wp) => {
-        const wpLatLng = L.latLng(wp.lat, wp.lng);
-        bounds.push(wpLatLng);
-
-        const wpIcon = L.divIcon({
-          className: "",
-          html: `<div class="via-pin" title="Drag to adjust route line"></div>`,
-          iconSize: [14, 14],
-          iconAnchor: [7, 7]
-        });
-
-        const wpMarker = L.marker(wpLatLng, {
-          icon: wpIcon,
-          draggable: editable,
-          interactive: true,
-          zIndexOffset: 500
-        }).addTo(routeLayerGroup);
-
-        wpMarker.bindPopup(`
-          <strong>Route Adjustment Point</strong><br>
-          ${Number(wp.lat).toFixed(5)}, ${Number(wp.lng).toFixed(5)}<br>
-          ${editable ? `<button type="button" class="btn-sm btn-danger" style="margin-top:0.4rem;" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button>` : ""}
-        `);
-
-        wpMarker.on("dragend", async (ev) => {
-          const pos = ev.target.getLatLng();
-          const updated = loadRouteWaypoints(selectedBus, period).map(item =>
-            item.id === wp.id
-              ? { ...item, lat: Number(pos.lat.toFixed(6)), lng: Number(pos.lng.toFixed(6)) }
-              : item
-          );
-          saveRouteWaypoints(selectedBus, period, updated);
-          await renderRouteMap({ skipFitBounds: true });
-          document.getElementById("mapSummary").textContent =
-            `Updated route adjustment point to ${Number(pos.lat).toFixed(5)}, ${Number(pos.lng).toFixed(5)}.`;
-        });
-      });
-
-      const numberedStopsList = groupedStops.filter(st =>
+      const numberedStops = groupedStops.filter(st =>
         st.pointType !== "start" &&
         st.pointType !== "end" &&
         Number.isFinite(Number(st.order)) &&
         Number(st.order) < 997
       );
 
+      const orderedPoints = [
+        ...groupedStops,
+        ...waypoints.map(wp => ({ ...wp, isWaypoint: true }))
+      ].sort(comparePointsByOrder);
+
+      const routedPoints = buildTurnaroundForcedWaypoints(orderedPoints);
+      const boundsCoords = [];
+      let usedRoadRouting = false;
+      const legSegments = [];
+      const legResults = routedPoints.length > 1
+        ? await fetchAllOsrmLegsParallel(routedPoints)
+        : [];
+
+      if (routedPoints.length >= 2) {
+        const combinedLatLngs = [];
+
+        for (let i = 0; i < routedPoints.length - 1; i++) {
+          const ptA = routedPoints[i];
+          const ptB = routedPoints[i + 1];
+          const legRes = legResults[i];
+          const legCoords = (legRes && legRes.coords.length > 0)
+            ? legRes.coords
+            : [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
+
+          if (legRes && legRes.coords.length > 0) {
+            usedRoadRouting = true;
+          } else {
+            ptB.usedFallback = true;
+          }
+
+          legSegments.push({
+            fromPoint: ptA,
+            toPoint: ptB,
+            coords: legCoords
+          });
+
+          const coordsCopy = [...legCoords];
+          if (combinedLatLngs.length > 0) coordsCopy.shift();
+          combinedLatLngs.push(...coordsCopy);
+        }
+
+        if (combinedLatLngs.length > 0) {
+          const routeLine = L.polyline(combinedLatLngs, {
+            renderer: routeCanvasRenderer,
+            color: usedRoadRouting ? "#38bdf8" : "#f59e0b",
+            weight: 5,
+            dashArray: usedRoadRouting ? null : "6,6",
+            opacity: 0.9,
+            interactive: canEditRoutes()
+          }).addTo(routeLayerGroup);
+
+          if (canEditRoutes()) {
+            routeLine.on("click", async (e) => {
+              L.DomEvent.stopPropagation(e);
+              const insertOrder = findInsertOrderOnRoute(e.latlng, orderedPoints, legSegments);
+              const nextWaypoints = [
+                ...waypoints,
+                {
+                  id: `wp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  lat: Number(e.latlng.lat.toFixed(6)),
+                  lng: Number(e.latlng.lng.toFixed(6)),
+                  order: insertOrder
+                }
+              ].sort(comparePointsByOrder);
+
+              saveRouteWaypoints(selectedBus, period, nextWaypoints);
+              await renderRouteMap({ skipFitBounds: true });
+              summaryEl.textContent =
+                `Added route adjustment point — drag the amber dot to bend the road path, then click Save Route.`;
+            });
+          }
+
+          combinedLatLngs.forEach(c => boundsCoords.push(c));
+        }
+      }
+
+      const { scheduleRows, totalSeconds } = computeEtasFromCachedLegs(
+        routedPoints,
+        legResults,
+        startTime,
+        dwellSec
+      );
+      renderRouteScheduleTable(selectedBus, period, scheduleRows, totalSeconds);
+
+      lastRenderedRouteTimingState = {
+        bus: selectedBus,
+        period,
+        routedPoints,
+        legResults,
+        stopCount: groupedStops.length,
+        waypointCount: waypoints.length,
+        riderCount: busRiders.length
+      };
+
+      const etaByGroupKey = new Map();
+      let schedIdx = 0;
+      for (const stop of groupedStops) {
+        if (scheduleRows[schedIdx]) {
+          etaByGroupKey.set(stop.key, scheduleRows[schedIdx].etaText);
+          schedIdx += 1;
+        }
+      }
+
+      waypoints.forEach((wp, idx) => {
+        const wpMarker = L.marker([wp.lat, wp.lng], {
+          draggable: canEditRoutes(),
+          icon: L.divIcon({
+            className: "",
+            html: `<div class="via-pin" title="Route adjustment #${idx + 1} (drag to reshape route, click to remove)"></div>`,
+            iconSize: [14, 14],
+            iconAnchor: [7, 7]
+          })
+        }).addTo(routeLayerGroup);
+
+        wpMarker.on("dragend", async (ev) => {
+          const pos = ev.target.getLatLng();
+          const updated = waypoints.map(item =>
+            item.id === wp.id
+              ? { ...item, lat: Number(pos.lat.toFixed(6)), lng: Number(pos.lng.toFixed(6)) }
+              : item
+          );
+          saveRouteWaypoints(selectedBus, period, updated);
+          await renderRouteMap({ skipFitBounds: true });
+          summaryEl.textContent = "Updated route shape — click Save Route to persist.";
+        });
+
+        wpMarker.on("click", async (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          if (!canEditRoutes()) return;
+          await removeRouteWaypoint(wp.id);
+        });
+
+        boundsCoords.push([wp.lat, wp.lng]);
+      });
+
       let markerToReopen = null;
 
-      groupedStops.forEach((stop) => {
-        const stopLatLng = L.latLng(stop.lat, stop.lng);
-        bounds.push(stopLatLng);
-
-        const pinBg =
-          stop.pointType === "start" ? "#059669" :
+      groupedStops.forEach(stop => {
+        boundsCoords.push([stop.lat, stop.lng]);
+        const bgColor =
+          stop.pointType === "start" ? "#16a34a" :
           stop.pointType === "turnaround" ? "#d97706" :
-          stop.pointType === "end" ? "#7c3aed" :
-          "#2563eb";
+          stop.pointType === "end" ? "#dc2626" : "#2563eb";
 
         const icon = L.divIcon({
           className: "",
-          html: `<div class="stop-pin" style="background:${escapeHtml(pinBg)};">${escapeHtml(stop.orderLabel)}</div>`,
+          html: `<div class="stop-pin" style="background:${bgColor};">${escapeHtml(stop.orderLabel)}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13]
         });
 
-        const marker = L.marker(stopLatLng, {
+        const marker = L.marker([stop.lat, stop.lng], {
           icon,
-          draggable: editable,
-          interactive: true,
-          zIndexOffset: 1000
+          draggable: canEditRoutes()
         }).addTo(routeLayerGroup);
 
         if (reopenGroupKey && stop.key === reopenGroupKey) {
           markerToReopen = marker;
         }
 
-        const etaInfo = etaByStopKey.get(stop.key);
-        const etaLine = etaInfo
-          ? `<strong>Est. ${period === "PM" ? "Arrival" : "Pickup"}:</strong> <span style="color:#0284c7;font-weight:700;">${escapeHtml(etaInfo.etaText)}</span><br>`
+        const riderListHtml = stop.students.length
+          ? `<ul style="margin:0.35rem 0 0.6rem;padding-left:1.1rem;">${stop.students.map(st => `<li>${escapeHtml(st.name)}</li>`).join("")}</ul>`
+          : `<div style="color:#94a3b8;margin:0.35rem 0 0.6rem;">No riders assigned</div>`;
+
+        const etaText = etaByGroupKey.get(stop.key);
+        const etaLine = etaText
+          ? `<div style="margin-top:0.25rem;color:#0284c7;font-weight:700;">Est. ${period === "PM" ? "Drop-off" : "Pickup"}: ${escapeHtml(etaText)}</div>`
           : "";
 
-        const headingText =
-          stop.pointType === "start" ? "Start Point (S)" :
-          stop.pointType === "turnaround" ? `Turnaround (${escapeHtml(stop.orderLabel)})` :
-          stop.pointType === "end" ? "End Point (E)" :
-          `Stop ${escapeHtml(stop.orderLabel)}`;
+        const numberedIdx = numberedStops.findIndex(ns => ns.key === stop.key);
+        const canMoveUp = canEditRoutes() && numberedIdx > 0;
+        const canMoveDown = canEditRoutes() && numberedIdx !== -1 && numberedIdx < numberedStops.length - 1;
 
-        const riderSectionHtml = stop.pointType === "student"
-          ? `<strong>Riders (${stop.students.length}):</strong><br>${stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>")}`
-          : `<span style="color:#64748b;">Route marker</span>`;
-
-        const numIdx = numberedStopsList.findIndex(st => st.key === stop.key);
-        const canMoveUp = editable && numIdx > 0;
-        const canMoveDown = editable && numIdx !== -1 && numIdx < numberedStopsList.length - 1;
-        const orderControlsHtml = (canMoveUp || canMoveDown)
-          ? `<div style="display:flex;gap:0.35rem;margin-top:0.4rem;">
-              ${canMoveUp ? `<button type="button" class="btn-sm btn-secondary" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "up")'>↑ Move Up</button>` : ""}
-              ${canMoveDown ? `<button type="button" class="btn-sm btn-secondary" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "down")'>↓ Move Down</button>` : ""}
-            </div>`
-          : "";
-
-        const actionsHtml = editable
-          ? `${orderControlsHtml}
-             <div style="display:flex;gap:0.4rem;margin-top:0.45rem;">
-               <button type="button" class="btn-sm" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>Edit Stop</button>
-               <button type="button" class="btn-sm btn-danger" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>Remove</button>
+        const reorderControlsHtml = (canMoveUp || canMoveDown)
+          ? `<div style="display:flex;gap:0.35rem;margin-bottom:0.45rem;">
+               <button type="button" class="btn-sm btn-secondary" ${canMoveUp ? "" : "disabled"} onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "up")'>↑ Move Up</button>
+               <button type="button" class="btn-sm btn-secondary" ${canMoveDown ? "" : "disabled"} onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "down")'>↓ Move Down</button>
              </div>`
           : "";
 
+        const actionButtonsHtml = canEditRoutes()
+          ? `${reorderControlsHtml}
+             <div style="display:flex;gap:0.4rem;flex-wrap:wrap;">
+               <button type="button" class="btn-sm" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>Edit Riders / Stop</button>
+               <button type="button" class="btn-sm btn-danger" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>Remove Stop</button>
+             </div>`
+          : "";
+
+        const stopHeading =
+          stop.pointType === "start" ? "Start Point" :
+          stop.pointType === "turnaround" ? `Turnaround (Order ${stop.orderLabel})` :
+          stop.pointType === "end" ? "End Point" :
+          `Stop ${stop.orderLabel}`;
+
         marker.bindPopup(`
-          <strong>${headingText}</strong><br>
-          ${etaLine}
-          ${escapeHtml(stop.address)}<br><br>
-          ${riderSectionHtml}
-          ${actionsHtml}
+          <div style="min-width:190px;">
+            <strong>Bus ${escapeHtml(selectedBus)} (${escapeHtml(period)}) — ${escapeHtml(stopHeading)}</strong>
+            ${etaLine}
+            <div style="font-size:0.85rem;margin-top:0.25rem;">${escapeHtml(stop.address)}</div>
+            ${riderListHtml}
+            ${actionButtonsHtml}
+          </div>
         `);
+
+        marker.on("click", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+        });
 
         marker.on("dragend", async (ev) => {
           const newLat = Number(ev.target.getLatLng().lat.toFixed(6));
           const newLng = Number(ev.target.getLatLng().lng.toFixed(6));
-          const studentIds = stop.students.map(st => st.id);
-          const studentIdSet = new Set(studentIds.map(id => String(id)));
+          const ids = stop.students.map(st => st.id);
+          const idSet = new Set(ids.map(id => String(id)));
 
           const patch = isPm
             ? { pm_lat: newLat, pm_lng: newLng, updated_at: new Date().toISOString() }
             : { am_lat: newLat, am_lng: newLng, updated_at: new Date().toISOString() };
 
-          try {
-            await verifiedStudentUpdate(studentIds, patch, `Move ${headingText}`);
-            allStudents.forEach(item => {
-              if (studentIdSet.has(String(item.id))) Object.assign(item, patch);
-            });
-            renderStudents();
-            await renderRouteMap({ skipFitBounds: true, reopenGroupKey: stop.key });
-            document.getElementById("mapSummary").textContent =
-              `Moved ${headingText} to ${newLat}, ${newLng} (${studentIds.length} rider(s) updated).`;
-          } catch (err) {
-            document.getElementById("mapSummary").textContent = "Failed to move stop: " + (err?.message || String(err));
+          const { error } = await sb
+            .from("students")
+            .update(patch)
+            .eq("district_id", currentDistrict.id)
+            .in("id", ids);
+
+          if (error) {
+            summaryEl.textContent = "Failed to move stop: " + error.message;
             await renderRouteMap({ skipFitBounds: true });
+            return;
           }
+
+          allStudents.forEach(item => {
+            if (idSet.has(String(item.id))) Object.assign(item, patch);
+          });
+
+          renderStudents();
+          await renderRouteMap({ skipFitBounds: true });
+          summaryEl.textContent = `Moved ${stopHeading} (${ids.length} rider(s)) to ${newLat}, ${newLng}.`;
         });
       });
 
-      const studentStopCount = groupedStops.filter(g => g.pointType === "student").length;
-      const totalRiders = groupedStops
-        .filter(g => g.pointType === "student")
-        .reduce((sum, g) => sum + g.students.length, 0);
-
-      lastRenderedRouteTimingState = {
-        bus: selectedBus,
-        period,
-        routedPoints: buildTurnaroundForcedWaypoints(orderedPoints),
-        legResults: orderedPoints.length > 1 ? await fetchAllOsrmLegsParallel(buildTurnaroundForcedWaypoints(orderedPoints)) : [],
-        stopCount: studentStopCount,
-        waypointCount: waypoints.length,
-        riderCount: totalRiders
-      };
-
-      const finishEta = scheduleRows.length > 0 ? scheduleRows[scheduleRows.length - 1].etaText : "";
-      const timingSummary = finishEta
-        ? ` — Est. finish: ${finishEta} (${formatDurationShort(totalRouteSeconds)})`
-        : "";
-
-      document.getElementById("mapSummary").textContent =
-        `Bus ${selectedBus} (${period}): ${studentStopCount} stop(s), ` +
-        `${waypoints.length} adjustment point(s), ${totalRiders} rider(s)` +
-        `${timingSummary}${usedRoadRouting ? " (snapped to roads)" : ""}.`;
+      if (!skipFitBounds && boundsCoords.length > 0) {
+        routeMapInstance.fitBounds(L.latLngBounds(boundsCoords), { padding: [40, 40], maxZoom: 15 });
+      }
 
       if (markerToReopen) {
-        markerToReopen.openPopup();
+        setTimeout(() => markerToReopen.openPopup(), 50);
       }
 
-      if (!skipFitBounds && bounds.length > 0) {
-        routeMapInstance.fitBounds(L.latLngBounds(bounds), { padding: [45, 45], maxZoom: 15 });
-      }
+      const modeNote = routedPoints.length < 2
+        ? ""
+        : usedRoadRouting
+          ? " • Road path snapped (drag blue line to reshape)"
+          : " • Straight-line fallback (OSRM unreachable)";
+      const finishSummary = scheduleRows.length > 0
+        ? ` • Est. finish: ${scheduleRows[scheduleRows.length - 1].etaText} (${formatDurationShort(totalSeconds)})`
+        : "";
+
+      summaryEl.textContent =
+        `Bus ${selectedBus} (${period}): ${groupedStops.length} stop(s), ` +
+        `${waypoints.length} adjustment point(s), ` +
+        `${busRiders.length} rider(s)${finishSummary}${modeNote}.`;
     }
 
     checkSession();
