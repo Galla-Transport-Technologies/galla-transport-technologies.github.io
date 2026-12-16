@@ -14,20 +14,27 @@
     .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; }
     .toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
     .tabs { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
-    .tab-btn { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; padding: 0.7rem 1.25rem; border-radius: 8px; cursor: pointer; font-weight: 600; }
+    .tab-btn { background: #1e293b; border: 1px solid #334155; color: #cbd5e1; padding: 0.7rem 1.25rem; border-radius: 8px; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; gap: 0.45rem; }
     .tab-btn.active { background: #2563eb; border-color: #2563eb; color: #fff; }
+    .subtabs { display: flex; gap: 0.5rem; flex-wrap: wrap; border-bottom: 1px solid #334155; padding-bottom: 0.85rem; margin-bottom: 1.15rem; }
+    .subtab-btn { background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 0.5rem 0.95rem; border-radius: 7px; cursor: pointer; font-size: 0.88rem; font-weight: 600; display: inline-flex; align-items: center; gap: 0.4rem; }
+    .subtab-btn.active { background: #1e3a8a; border-color: #38bdf8; color: #e0f2fe; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
     .stat { font-size: 2rem; font-weight: 700; color: #38bdf8; }
-    input, select, button { padding: 0.6rem 0.9rem; border-radius: 6px; border: 1px solid #475569; font-size: 0.95rem; }
-    input, select { background: #0f172a; color: #fff; }
+    input, select, textarea, button { padding: 0.6rem 0.9rem; border-radius: 6px; border: 1px solid #475569; font-size: 0.95rem; }
+    input, select, textarea { background: #0f172a; color: #fff; font-family: inherit; }
     button { background: #2563eb; color: #fff; border: none; cursor: pointer; font-weight: 600; }
     button:hover:not(:disabled) { background: #1d4ed8; }
     button:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
     .btn-sm { padding: 0.3rem 0.6rem; font-size: 0.8rem; }
     .btn-danger { background: #dc2626; }
-    .btn-danger:hover { background: #b91c1c; }
+    .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+    .btn-success { background: #059669; }
+    .btn-success:hover:not(:disabled) { background: #047857; }
+    .btn-warning { background: #d97706; }
+    .btn-warning:hover:not(:disabled) { background: #b45309; }
     .btn-secondary { background: #475569; }
-    .btn-secondary:hover { background: #334155; }
+    .btn-secondary:hover:not(:disabled) { background: #334155; }
     .link-btn { background: transparent; color: #38bdf8; padding: 0; font-size: 0.88rem; font-weight: 600; text-decoration: underline; }
     .link-btn:hover:not(:disabled) { background: transparent; color: #7dd3fc; }
     .table-wrap { overflow-x: auto; position: relative; }
@@ -48,6 +55,20 @@
     .hidden { display: none !important; }
     .error { color: #f87171; margin-top: 0.5rem; }
     .info-msg { color: #38bdf8; margin-top: 0.5rem; font-size: 0.9rem; }
+    .nav-alert-badge { background: #dc2626; color: #fff; font-size: 0.75rem; font-weight: 800; padding: 0.1rem 0.45rem; border-radius: 999px; line-height: 1.2; }
+    .maint-alert-banner { background: rgba(127, 29, 29, 0.35); border: 1px solid #ef4444; border-left: 5px solid #dc2626; border-radius: 10px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; }
+    .status-pill { display: inline-block; padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.02em; }
+    .pill-ok { background: rgba(22, 163, 74, 0.22); color: #86efac; border: 1px solid #22c55e; }
+    .pill-due-soon { background: rgba(217, 119, 6, 0.25); color: #fde047; border: 1px solid #f59e0b; }
+    .pill-overdue { background: rgba(220, 38, 38, 0.25); color: #fca5a5; border: 1px solid #ef4444; }
+    .pill-spare { background: rgba(14, 165, 233, 0.22); color: #7dd3fc; border: 1px solid #38bdf8; }
+    .kpi-strip { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.5rem; }
+    .kpi-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 0.65rem 1rem; font-size: 0.88rem; }
+    .kpi-box strong { color: #38bdf8; }
+    .checklist-section-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 0.75rem 0.9rem; margin-bottom: 0.75rem; }
+    .checklist-section-title { font-weight: 700; color: #38bdf8; font-size: 0.9rem; margin-bottom: 0.45rem; border-bottom: 1px solid #1e293b; padding-bottom: 0.3rem; }
+    .checklist-item-row { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.28rem 0; font-size: 0.85rem; border-bottom: 1px dashed rgba(51, 65, 85, 0.55); }
+    .checklist-item-row:last-child { border-bottom: none; }
     #routeMap, #liveFleetMap { height: 560px; width: 100%; border-radius: 8px; border: 1px solid #334155; margin-top: 1rem; z-index: 1; }
     .stop-pin { background: #2563eb; color: #fff; border: 2px solid #fff; border-radius: 50%; width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.55); cursor: grab; }
     .via-pin {
@@ -145,10 +166,11 @@
       border-radius: 5px;
     }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 50; }
-    .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 500px; max-height: 90vh; overflow-y: auto; }
+    .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; }
     .field-group { margin-bottom: 0.9rem; }
     .field-group label { display: block; color: #94a3b8; font-size: 0.85rem; margin-bottom: 0.3rem; }
-    .field-group input { width: 100%; box-sizing: border-box; }
+    .field-group input, .field-group select, .field-group textarea { width: 100%; box-sizing: border-box; }
+    .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
     .add-staff-row { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .add-staff-field { display: flex; flex-direction: column; gap: 0.25rem; }
     .add-staff-field label { color: #94a3b8; font-size: 0.8rem; }
@@ -290,7 +312,7 @@
     <!-- Auth Box -->
     <div id="authCard" class="card" style="max-width: 440px; margin: 2rem auto;">
       <h2 style="margin-top:0;">District Staff Sign In</h2>
-      <p style="color:#94a3b8;">Sign in with your district credentials to manage ridership, rosters, and bus routes.</p>
+      <p style="color:#94a3b8;">Sign in with your district credentials to manage ridership, rosters, maintenance, and bus routes.</p>
       <div class="field-group">
         <label for="emailInput">Email Address</label>
         <input type="email" id="emailInput" placeholder="admin@district.org" />
@@ -314,6 +336,10 @@
         <button type="button" id="tabStudentsBtn" class="tab-btn" onclick="switchTab('students')">Student Roster</button>
         <button type="button" id="tabMapBtn" class="tab-btn" onclick="switchTab('map')">Routing Map</button>
         <button type="button" id="tabLiveMapBtn" class="tab-btn" onclick="switchTab('livemap')">Live Fleet Map</button>
+        <button type="button" id="tabMaintenanceBtn" class="tab-btn" onclick="switchTab('maintenance')">
+          <span>Maintenance</span>
+          <span id="maintNavBadge" class="nav-alert-badge hidden">0</span>
+        </button>
         <button type="button" id="tabStaffBtn" class="tab-btn hidden" onclick="switchTab('staff')">Staff & Permissions</button>
       </div>
 
@@ -551,7 +577,162 @@
         </div>
       </div>
 
-      <!-- TAB 5: STAFF & PERMISSIONS -->
+      <!-- TAB 5: MECHANIC & MULTI-DISTRICT MAINTENANCE -->
+      <div id="maintenanceSection" class="hidden">
+        <!-- Top Alert Banner for Admins & Mechanics -->
+        <div id="maintDueBanner" class="maint-alert-banner hidden">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:1rem;">
+            <div>
+              <div style="font-weight:700;color:#fca5a5;font-size:1rem;">Upcoming &amp; Overdue Maintenance Alerts (Admin &amp; Mechanic Notice)</div>
+              <div id="maintDueBannerList" style="margin-top:0.45rem;font-size:0.88rem;color:#fecaca;line-height:1.5;"></div>
+            </div>
+            <button type="button" id="ackMaintAlertsBtn" class="btn-danger btn-sm" onclick="acknowledgeAllMaintAlerts()">Acknowledge Alerts</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:1rem;">
+            <div>
+              <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+                <h2 style="margin:0;">Multi-District Mechanic &amp; Fleet Maintenance</h2>
+                <span id="maintRealtimeBadge" class="live-status-badge" title="Live Supabase sync for incoming Android pre-trip reports & defects">
+                  <span class="live-status-dot"></span>
+                  <span id="maintRealtimeText">Syncing Live...</span>
+                </span>
+              </div>
+              <p id="maintSubtitle" style="color:#94a3b8;margin:0.3rem 0 0;font-size:0.9rem;">
+                Macon Shop Service Center &bull; Live Android pre-trip inspections, preventive maintenance alerts, work orders, and multi-district fleet tracking.
+              </p>
+            </div>
+            <div style="display:flex;gap:0.55rem;flex-wrap:wrap;align-items:center;">
+              <select id="maintDistrictFilter" onchange="renderMaintenanceAll()" title="Filter by serviced school district">
+                <option value="ALL">All Districts</option>
+                <option value="Macon R-1">Macon R-1</option>
+              </select>
+              <button type="button" id="maintAddBusBtn" class="btn-secondary" onclick="openMaintBusModal()">+ Add District Bus</button>
+              <button type="button" id="maintAddPmBtn" class="btn-success" onclick="openMaintScheduleModal()">+ PM Schedule</button>
+              <button type="button" id="maintAddWoBtn" class="btn-warning" onclick="openMaintWorkOrderModal()">+ Work Order</button>
+              <button type="button" id="maintAddDefectBtn" class="btn-warning" onclick="openMaintDefectModal()">+ Driver Defect</button>
+              <button type="button" class="btn-secondary" onclick="loadMaintenanceData()">Reload</button>
+            </div>
+          </div>
+
+          <div id="maintStatus" style="margin-bottom:0.75rem;color:#38bdf8;font-size:0.9rem;"></div>
+
+          <div class="subtabs">
+            <button type="button" class="subtab-btn active" data-maint-sub="fleet" onclick="switchMaintSubtab('fleet')">Fleet Status &amp; Odometer</button>
+            <button type="button" class="subtab-btn" data-maint-sub="pm" onclick="switchMaintSubtab('pm')">Preventive Maintenance (Due Alerts)</button>
+            <button type="button" class="subtab-btn" data-maint-sub="wo" onclick="switchMaintSubtab('wo')">Work Orders &amp; Parts/Costs</button>
+            <button type="button" class="subtab-btn" data-maint-sub="defects" onclick="switchMaintSubtab('defects')">
+              <span>Driver Defects</span>
+              <span id="maintNewDefectsPill" class="nav-alert-badge hidden">0</span>
+            </button>
+            <button type="button" class="subtab-btn" data-maint-sub="pretrip" onclick="switchMaintSubtab('pretrip')">Pre-Trip Inspection Logs</button>
+          </div>
+
+          <!-- SUBTAB 1: Fleet Status & Out-of-Service Toggle -->
+          <div id="maint-sub-fleet" class="maint-subpanel">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>District</th>
+                    <th>Bus #</th>
+                    <th>Vehicle / VIN</th>
+                    <th>Current Odometer</th>
+                    <th>Service Status</th>
+                    <th>Shop Notes</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="maintFleetTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- SUBTAB 2: Preventive Maintenance & Due Alerts -->
+          <div id="maint-sub-pm" class="maint-subpanel hidden">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Alert Status</th>
+                    <th>District / Bus</th>
+                    <th>Service Type</th>
+                    <th>Current / Due Miles</th>
+                    <th>Next Due Date</th>
+                    <th>Advance Warning Threshold</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="maintPmTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- SUBTAB 3: Work Orders & Parts / Vendor Cost Tracking -->
+          <div id="maint-sub-wo" class="maint-subpanel hidden">
+            <div id="maintCostSummary" class="kpi-strip"></div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Ticket #</th>
+                    <th>District / Bus</th>
+                    <th>Issue / Category</th>
+                    <th>Priority &amp; Status</th>
+                    <th>Mechanic / Vendor</th>
+                    <th>Parts &amp; Total Cost</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="maintWoTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- SUBTAB 4: Driver Pre-Trip / Post-Trip Defects -->
+          <div id="maint-sub-defects" class="maint-subpanel hidden">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Reported</th>
+                    <th>District / Bus</th>
+                    <th>Inspection / Driver</th>
+                    <th>Severity</th>
+                    <th>Defect Summary</th>
+                    <th>Status / Action</th>
+                  </tr>
+                </thead>
+                <tbody id="maintDefectsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- SUBTAB 5: Full Android Pre-Trip Inspection Logs -->
+          <div id="maint-sub-pretrip" class="maint-subpanel hidden">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Submitted</th>
+                    <th>District / Bus</th>
+                    <th>Driver</th>
+                    <th>Type / Odo</th>
+                    <th>Result</th>
+                    <th>Defects / Comments</th>
+                    <th>Checklist</th>
+                  </tr>
+                </thead>
+                <tbody id="maintPreTripTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 6: STAFF & PERMISSIONS -->
       <div id="staffSection" class="hidden">
         <div class="card">
           <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;">
@@ -561,7 +742,8 @@
                 <strong>Superuser:</strong> System-wide control over all admins &amp; staff &bull;
                 <strong>District Admin:</strong> Full district access + add/delete students &amp; manage staff &bull;
                 <strong>Dispatcher:</strong> Edit routes &amp; map stops &bull;
-                <strong>Driver:</strong> View only
+                <strong>Mechanic:</strong> Shop maintenance, PM schedules, work orders &amp; bus status &bull;
+                <strong>Driver:</strong> View only + submit defects
               </p>
             </div>
             <button type="button" class="btn-secondary" onclick="loadStaff()">Reload Staff</button>
@@ -584,6 +766,7 @@
               <label for="newStaffRole">Role</label>
               <select id="newStaffRole">
                 <option value="dispatcher">Dispatcher</option>
+                <option value="mechanic">Mechanic</option>
                 <option value="driver">Driver (View Only)</option>
                 <option value="district_admin">District Admin</option>
               </select>
@@ -691,6 +874,253 @@
     </div>
   </div>
 
+  <!-- MAINTENANCE: PRE-TRIP CHECKLIST DETAIL MODAL -->
+  <div id="preTripDetailModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 id="preTripDetailTitle" style="margin-top:0;">Pre-Trip Inspection Checklist</h2>
+      <div id="preTripDetailMeta" style="color:#94a3b8;font-size:0.88rem;margin-bottom:0.85rem;line-height:1.45;"></div>
+      <div id="preTripDetailComments" style="background:#0f172a;border:1px solid #334155;border-radius:8px;padding:0.65rem 0.85rem;margin-bottom:0.85rem;font-size:0.86rem;"></div>
+      <div id="preTripDetailSections"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closePreTripDetailModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAINTENANCE: ADD / UPDATE DISTRICT BUS MODAL -->
+  <div id="maintBusModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 style="margin-top:0;">Add / Update District Bus in Shop</h2>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="mb_district">District Name *</label>
+          <input type="text" id="mb_district" value="Macon R-1" placeholder="e.g. Macon R-1, Bevier C-4" />
+        </div>
+        <div class="field-group">
+          <label for="mb_bus">Bus Number *</label>
+          <input type="text" id="mb_bus" placeholder="e.g. 7" />
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="mb_ymm">Year / Make / Model</label>
+          <input type="text" id="mb_ymm" placeholder="e.g. 2021 Blue Bird Vision" />
+        </div>
+        <div class="field-group">
+          <label for="mb_vin">VIN (optional)</label>
+          <input type="text" id="mb_vin" placeholder="1BAKG..." />
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="mb_odo">Current Odometer Miles *</label>
+          <input type="number" id="mb_odo" value="0" min="0" />
+        </div>
+        <div class="field-group">
+          <label for="mb_status">Service Status</label>
+          <select id="mb_status">
+            <option value="active">Active / In Service</option>
+            <option value="in_shop">In Macon Shop</option>
+            <option value="out_of_service">Out of Service (Red Tag)</option>
+            <option value="spare">Spare Bus</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="mb_notes">Shop Notes (optional)</label>
+        <input type="text" id="mb_notes" placeholder="e.g. Hydraulic brakes, Cummins ISB" />
+      </div>
+      <div id="maintBusError" class="error"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closeMaintBusModal()">Cancel</button>
+        <button type="button" id="saveMaintBusBtn" onclick="saveMaintBus()">Save Bus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAINTENANCE: NEW PREVENTIVE MAINTENANCE SCHEDULE MODAL -->
+  <div id="maintScheduleModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 style="margin-top:0;">Add Preventive Maintenance Schedule</h2>
+      <div class="field-group">
+        <label for="ms_bus_select">Select District &amp; Bus *</label>
+        <select id="ms_bus_select"></select>
+      </div>
+      <div class="field-group">
+        <label for="ms_service_type">Service Type *</label>
+        <input type="text" id="ms_service_type" list="pmServicePresets" placeholder="e.g. Oil & Filter, Brake Inspection, Tires, State DOT Inspection" />
+        <datalist id="pmServicePresets">
+          <option value="Oil & Filter Service"></option>
+          <option value="Brake & Air System Inspection"></option>
+          <option value="Tire Rotation / Tread Check"></option>
+          <option value="Annual State / MSHP Inspection"></option>
+          <option value="Transmission & Fluid Service"></option>
+          <option value="Wheelchair Lift Inspection"></option>
+        </datalist>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="ms_interval_miles">Interval Miles (0 if date-only)</label>
+          <input type="number" id="ms_interval_miles" value="5000" min="0" />
+        </div>
+        <div class="field-group">
+          <label for="ms_interval_days">Interval Days (0 if miles-only)</label>
+          <input type="number" id="ms_interval_days" value="180" min="0" />
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="ms_warn_miles">Notify Miles Before Due *</label>
+          <input type="number" id="ms_warn_miles" value="500" min="0" />
+        </div>
+        <div class="field-group">
+          <label for="ms_warn_days">Notify Days Before Due *</label>
+          <input type="number" id="ms_warn_days" value="14" min="0" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="ms_notes">Notes (optional)</label>
+        <input type="text" id="ms_notes" placeholder="e.g. Use 15W-40 synthetic blend + Donaldson filter" />
+      </div>
+      <div id="maintSchedError" class="error"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closeMaintScheduleModal()">Cancel</button>
+        <button type="button" id="saveMaintSchedBtn" class="btn-success" onclick="saveMaintSchedule()">Save Schedule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAINTENANCE: NEW WORK ORDER MODAL -->
+  <div id="maintWoModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 style="margin-top:0;">Create Repair / Maintenance Work Order</h2>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="wo_district">District Name *</label>
+          <input type="text" id="wo_district" value="Macon R-1" />
+        </div>
+        <div class="field-group">
+          <label for="wo_bus">Bus Number *</label>
+          <input type="text" id="wo_bus" placeholder="e.g. 7" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="wo_title">Work Order Title / Issue *</label>
+        <input type="text" id="wo_title" placeholder="e.g. Replace front brake pads & rotors" />
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="wo_category">Category</label>
+          <select id="wo_category">
+            <option value="General Repair">General Repair</option>
+            <option value="Preventive">Preventive Maintenance</option>
+            <option value="Engine/Drivetrain">Engine / Drivetrain</option>
+            <option value="Brakes/Tires">Brakes / Tires</option>
+            <option value="Electrical/Lights">Electrical / Stop Arm / Lights</option>
+            <option value="Body/Safety">Body / Heater / Safety</option>
+            <option value="Inspection">State / DOT Inspection</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="wo_priority">Priority</label>
+          <select id="wo_priority">
+            <option value="normal">Normal</option>
+            <option value="low">Low</option>
+            <option value="high">High</option>
+            <option value="critical">Critical (Hold Bus)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="wo_odo">Odometer at Service</label>
+          <input type="number" id="wo_odo" min="0" placeholder="Optional" />
+        </div>
+        <div class="field-group">
+          <label for="wo_vendor">Vendor / Supplier</label>
+          <input type="text" id="wo_vendor" value="In-House (Macon Shop)" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="wo_parts">Parts Used / Part Numbers</label>
+        <input type="text" id="wo_parts" placeholder="e.g. 2x Brake rotors, 1x Pad set" />
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="wo_parts_cost">Parts Cost ($)</label>
+          <input type="number" id="wo_parts_cost" value="0" min="0" step="0.01" />
+        </div>
+        <div class="field-group">
+          <label for="wo_labor_cost">Labor Cost ($)</label>
+          <input type="number" id="wo_labor_cost" value="0" min="0" step="0.01" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="wo_desc">Mechanic Notes / Description</label>
+        <textarea id="wo_desc" rows="2" placeholder="Additional repair details..."></textarea>
+      </div>
+      <div id="maintWoError" class="error"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closeMaintWorkOrderModal()">Cancel</button>
+        <button type="button" id="saveMaintWoBtn" onclick="saveMaintWorkOrder()">Create Work Order</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAINTENANCE: DRIVER PRE-TRIP / POST-TRIP DEFECT MODAL -->
+  <div id="maintDefectModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 style="margin-top:0;">Log Driver Pre-Trip / Post-Trip Defect</h2>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="df_district">District Name *</label>
+          <input type="text" id="df_district" value="Macon R-1" />
+        </div>
+        <div class="field-group">
+          <label for="df_bus">Bus Number *</label>
+          <input type="text" id="df_bus" placeholder="e.g. 7" />
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="df_type">Inspection Type</label>
+          <select id="df_type">
+            <option value="Pre-Trip">Pre-Trip Inspection</option>
+            <option value="Post-Trip">Post-Trip Inspection</option>
+            <option value="Roadside">Roadside Issue</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="df_severity">Severity</label>
+          <select id="df_severity">
+            <option value="minor">Minor (Safe to Operate)</option>
+            <option value="major">Major (Needs Shop Soon)</option>
+            <option value="unsafe_to_drive">Unsafe to Drive (Auto Red-Tag)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="df_driver">Driver Name *</label>
+          <input type="text" id="df_driver" placeholder="Driver full name" />
+        </div>
+        <div class="field-group">
+          <label for="df_odo">Current Odometer</label>
+          <input type="number" id="df_odo" min="0" placeholder="Optional" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="df_summary">Defect Description *</label>
+        <textarea id="df_summary" rows="3" placeholder="Describe the issue found during inspection..."></textarea>
+      </div>
+      <div id="maintDefectError" class="error"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closeMaintDefectModal()">Cancel</button>
+        <button type="button" id="saveMaintDefectBtn" class="btn-warning" onclick="saveMaintDefect()">Submit Defect Report</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const SUPABASE_URL = "https://iglffnvgetqqnwvavebp.supabase.co";
     const SUPABASE_KEY = "sb_publishable_7dfeYP9g_OgvgiU-DS8f1g_khYhuH03";
@@ -700,6 +1130,7 @@
 
     const PAGE_SIZE = 50;
     let currentSessionUserId = null;
+    let currentSessionUserEmail = null;
     let currentDistrict = null;
     let currentUserRole = null;
     let mustChangePasswordRequired = false;
@@ -716,6 +1147,16 @@
     let currentFilteredStudents = [];
     let editingStudentId = null;
     let districtStaffList = [];
+
+    // Maintenance & Pre-Trip State
+    let maintFleet = [];
+    let maintSchedules = [];
+    let maintWorkOrders = [];
+    let maintDefects = [];
+    let maintNotifications = [];
+    let maintPreTripReports = [];
+    let maintRealtimeChannel = null;
+    let maintReloadTimer = null;
 
     let routeMapInstance = null;
     let routeLayerGroup = null;
@@ -767,6 +1208,9 @@
     function isAdmin() { return currentUserRole === "district_admin" || currentUserRole === "superuser"; }
     function canEditRoutes() {
       return currentUserRole === "district_admin" || currentUserRole === "dispatcher" || currentUserRole === "superuser";
+    }
+    function canEditMaintenance() {
+      return currentUserRole === "mechanic" || currentUserRole === "district_admin" || currentUserRole === "superuser";
     }
     function canPrintCardLabels() {
       return currentUserRole === "district_admin" || currentUserRole === "dispatcher" || currentUserRole === "superuser";
@@ -1161,7 +1605,6 @@
 
       let liveCount = 0;
       let staleCount = 0;
-      let plottedInactiveCount = 0;
 
       combinedRows.forEach(row => {
         const busNum = normalizeLiveBusNumber(row.bus_number);
@@ -1184,7 +1627,6 @@
 
         if (shouldPlotMarker && hasValidCoords && liveFleetMapInstance && liveFleetLayerGroup) {
           const isLive = freshness.status === "live";
-          if (!isLive) plottedInactiveCount += 1;
 
           const timeStr = row.updated_at
             ? new Date(row.updated_at).toLocaleTimeString([], {
@@ -1412,6 +1854,909 @@
         liveFleetMapInstance.invalidateSize();
         await refreshAllLiveBusLocations(true);
       }, 100);
+    }
+
+    /* --- MULTI-DISTRICT MECHANIC & MAINTENANCE MODULE --- */
+    function switchMaintSubtab(sub) {
+      document.querySelectorAll("[data-maint-sub]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.maintSub === sub);
+      });
+      document.querySelectorAll(".maint-subpanel").forEach(panel => {
+        panel.classList.add("hidden");
+      });
+      const target = document.getElementById(`maint-sub-${sub}`);
+      if (target) target.classList.remove("hidden");
+    }
+
+    function updateMaintRealtimeBadge(isConnected, customLabel = null) {
+      const badge = document.getElementById("maintRealtimeBadge");
+      const textEl = document.getElementById("maintRealtimeText");
+      if (!badge || !textEl) return;
+      badge.classList.remove("is-live", "is-stale");
+      if (isConnected) {
+        badge.classList.add("is-live");
+        textEl.textContent = customLabel || "Live Pre-Trip Sync";
+      } else {
+        textEl.textContent = customLabel || "Offline";
+      }
+    }
+
+    function scheduleMaintenanceReload(bannerNotice = null) {
+      if (bannerNotice) {
+        const statusEl = document.getElementById("maintStatus");
+        if (statusEl) statusEl.textContent = bannerNotice;
+      }
+      if (maintReloadTimer) clearTimeout(maintReloadTimer);
+      maintReloadTimer = setTimeout(() => {
+        loadMaintenanceData();
+      }, 450);
+    }
+
+    function setupMaintenanceRealtime() {
+      if (maintRealtimeChannel || !currentSessionUserId) return;
+
+      maintRealtimeChannel = sb
+        .channel("maintenance-live-sync")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "pre_trip_reports" },
+          (payload) => {
+            const r = payload.new;
+            const note = r && payload.eventType === "INSERT"
+              ? `New Pre-Trip received: ${r.district_name || "Macon R-1"} Bus #${r.bus_number} (${r.driver_name}) — ${String(r.status || "passed").toUpperCase()}`
+              : null;
+            scheduleMaintenanceReload(note);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "maintenance_defect_reports" },
+          (payload) => {
+            const d = payload.new;
+            const note = d && payload.eventType === "INSERT"
+              ? `New Defect Ticket: ${d.district_name || "Macon R-1"} Bus #${d.bus_number} — ${d.defect_summary}`
+              : null;
+            scheduleMaintenanceReload(note);
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "maintenance_fleet" },
+          () => scheduleMaintenanceReload(null)
+        )
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            updateMaintRealtimeBadge(true, "Live Pre-Trip Sync");
+          } else if (status === "CLOSED" || status === "CHANNEL_ERROR") {
+            updateMaintRealtimeBadge(false, "Reconnecting...");
+          }
+        });
+    }
+
+    async function cleanupMaintenanceRealtime() {
+      if (maintReloadTimer) {
+        clearTimeout(maintReloadTimer);
+        maintReloadTimer = null;
+      }
+      if (maintRealtimeChannel) {
+        try {
+          await sb.removeChannel(maintRealtimeChannel);
+        } catch {}
+        maintRealtimeChannel = null;
+      }
+      updateMaintRealtimeBadge(false, "Offline");
+    }
+
+    async function loadMaintenanceData() {
+      if (!currentSessionUserId) return;
+      setupMaintenanceRealtime();
+
+      const statusEl = document.getElementById("maintStatus");
+      if (statusEl && !statusEl.textContent.startsWith("New ")) {
+        statusEl.textContent = "Loading maintenance & fleet shop data...";
+      }
+
+      const [fleetRes, schedRes, woRes, defRes, notifRes, preTripRes] = await Promise.all([
+        sb.from("maintenance_fleet").select("*").order("district_name").order("bus_number"),
+        sb.from("v_maintenance_due_alerts").select("*").order("district_name").order("bus_number"),
+        sb.from("maintenance_work_orders").select("*").order("created_at", { ascending: false }),
+        sb.from("maintenance_defect_reports").select("*").order("reported_at", { ascending: false }),
+        sb.from("maintenance_notifications").select("*").is("acknowledged_at", null).order("created_at", { ascending: false }),
+        sb.from("pre_trip_reports").select("*").order("created_at", { ascending: false }).limit(150)
+      ]);
+
+      const firstErr = fleetRes.error || schedRes.error || woRes.error || defRes.error || notifRes.error;
+      if (firstErr) {
+        if (statusEl) statusEl.textContent = "Maintenance load error: " + firstErr.message;
+        return;
+      }
+
+      maintFleet = fleetRes.data || [];
+      maintSchedules = schedRes.data || [];
+      maintWorkOrders = woRes.data || [];
+      maintDefects = defRes.data || [];
+      maintNotifications = notifRes.data || [];
+      maintPreTripReports = preTripRes.error ? [] : (preTripRes.data || []);
+
+      await syncAdvanceMaintenanceAlerts();
+      populateMaintDistrictFilter();
+      if (statusEl && statusEl.textContent === "Loading maintenance & fleet shop data...") {
+        statusEl.textContent = "";
+      }
+      renderMaintenanceAll();
+    }
+
+    async function syncAdvanceMaintenanceAlerts() {
+      const dueOrOverdue = maintSchedules.filter(s => s.alert_status === "due_soon" || s.alert_status === "overdue");
+
+      if (canEditMaintenance()) {
+        for (const item of dueOrOverdue) {
+          const alreadyLogged = maintNotifications.some(
+            n => n.schedule_id === item.schedule_id && n.alert_level === item.alert_status && !n.acknowledged_at
+          );
+          if (!alreadyLogged) {
+            const remParts = [];
+            if (item.miles_remaining !== null && item.miles_remaining !== undefined) {
+              remParts.push(`${item.miles_remaining} mi left`);
+            }
+            if (item.days_remaining !== null && item.days_remaining !== undefined) {
+              remParts.push(`${item.days_remaining} days left`);
+            }
+            const msg = `${item.district_name} Bus #${item.bus_number} — ${item.service_type} (${remParts.join(", ") || "Due Now"})`;
+
+            const { data: inserted } = await sb
+              .from("maintenance_notifications")
+              .insert({
+                schedule_id: item.schedule_id,
+                district_name: item.district_name,
+                bus_number: item.bus_number,
+                service_type: item.service_type,
+                alert_level: item.alert_status,
+                message: msg
+              })
+              .select()
+              .single();
+
+            if (inserted) maintNotifications.unshift(inserted);
+          }
+        }
+      }
+
+      const newDefectsCount = maintDefects.filter(d => d.status === "new").length;
+      const totalAttentionCount = maintNotifications.length + newDefectsCount;
+
+      const navBadge = document.getElementById("maintNavBadge");
+      const newDefPill = document.getElementById("maintNewDefectsPill");
+      const banner = document.getElementById("maintDueBanner");
+      const bannerList = document.getElementById("maintDueBannerList");
+
+      if (navBadge) {
+        navBadge.textContent = String(totalAttentionCount);
+        navBadge.classList.toggle("hidden", totalAttentionCount === 0);
+      }
+
+      if (newDefPill) {
+        newDefPill.textContent = String(newDefectsCount);
+        newDefPill.classList.toggle("hidden", newDefectsCount === 0);
+      }
+
+      if (banner && bannerList) {
+        if (maintNotifications.length > 0) {
+          banner.classList.remove("hidden");
+          bannerList.innerHTML = maintNotifications
+            .map(n => {
+              const lvl = n.alert_level === "overdue" ? "OVERDUE" : "DUE SOON";
+              return `<div>&bull; <strong>[${lvl}]</strong> ${escapeHtml(n.message)}</div>`;
+            })
+            .join("");
+        } else {
+          banner.classList.add("hidden");
+          bannerList.innerHTML = "";
+        }
+      }
+    }
+
+    async function acknowledgeAllMaintAlerts() {
+      if (!canEditMaintenance() || maintNotifications.length === 0) return;
+      const ids = maintNotifications.map(n => n.id);
+      const { error } = await sb
+        .from("maintenance_notifications")
+        .update({
+          acknowledged_by: currentSessionUserEmail || "staff",
+          acknowledged_at: new Date().toISOString()
+        })
+        .in("id", ids);
+
+      if (error) {
+        document.getElementById("maintStatus").textContent = "Failed to acknowledge alerts: " + error.message;
+        return;
+      }
+      await loadMaintenanceData();
+    }
+
+    function populateMaintDistrictFilter() {
+      const sel = document.getElementById("maintDistrictFilter");
+      if (!sel) return;
+      const current = sel.value;
+      const districtSet = new Set([
+        "Macon R-1",
+        ...maintFleet.map(b => b.district_name),
+        ...maintWorkOrders.map(w => w.district_name),
+        ...maintDefects.map(d => d.district_name),
+        ...maintPreTripReports.map(r => r.district_name)
+      ].filter(Boolean));
+
+      const sorted = Array.from(districtSet).sort();
+      sel.innerHTML = `<option value="ALL">All Districts (${sorted.length})</option>` +
+        sorted.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
+
+      if ([...sel.options].some(o => o.value === current)) {
+        sel.value = current;
+      }
+    }
+
+    function openPreTripDetailModal(reportId) {
+      const r = maintPreTripReports.find(item => String(item.id) === String(reportId));
+      if (!r) return;
+
+      document.getElementById("preTripDetailTitle").textContent =
+        `${r.district_name || "Macon R-1"} — Bus #${r.bus_number} (${r.inspection_type || "Pre-Trip"})`;
+
+      const submittedStr = r.created_at ? new Date(r.created_at).toLocaleString() : "Unknown";
+      const odoStr = r.odometer != null ? `${Number(r.odometer).toLocaleString()} mi` : "Not recorded";
+      document.getElementById("preTripDetailMeta").innerHTML =
+        `<strong>Driver:</strong> ${escapeHtml(r.driver_name)} &bull; ` +
+        `<strong>Submitted:</strong> ${escapeHtml(submittedStr)} &bull; ` +
+        `<strong>Odometer:</strong> ${escapeHtml(odoStr)}`;
+
+      document.getElementById("preTripDetailComments").innerHTML =
+        `<strong>Summary / Comments:</strong> ${escapeHtml(r.comments || "No defects or comments reported.")}`;
+
+      const sectionsObj = (r.checklist_items && typeof r.checklist_items === "object") ? r.checklist_items : {};
+      const sectionNames = Object.keys(sectionsObj);
+
+      document.getElementById("preTripDetailSections").innerHTML = sectionNames.length
+        ? sectionNames.map(secName => {
+            const itemsMap = sectionsObj[secName] || {};
+            const itemEntries = Object.entries(itemsMap);
+            return `
+              <div class="checklist-section-box">
+                <div class="checklist-section-title">${escapeHtml(secName)}</div>
+                ${itemEntries.map(([itemText, val]) => {
+                  const upperVal = String(val || "").toUpperCase();
+                  const pillClass =
+                    upperVal === "DEFECT" || upperVal === "FAIL" ? "pill-overdue" :
+                    upperVal === "OK" || upperVal === "PASS" ? "pill-ok" : "pill-spare";
+                  return `
+                    <div class="checklist-item-row">
+                      <span>${escapeHtml(itemText)}</span>
+                      <span class="status-pill ${pillClass}">${escapeHtml(upperVal || "N/A")}</span>
+                    </div>
+                  `;
+                }).join("")}
+              </div>
+            `;
+          }).join("")
+        : `<div style="color:#94a3b8;font-size:0.88rem;">No itemized checklist JSON attached to this record.</div>`;
+
+      document.getElementById("preTripDetailModal").classList.remove("hidden");
+    }
+
+    function closePreTripDetailModal() {
+      document.getElementById("preTripDetailModal").classList.add("hidden");
+    }
+
+    function renderMaintenanceAll() {
+      const dist = document.getElementById("maintDistrictFilter")?.value || "ALL";
+      const filterByDist = arr => dist === "ALL" ? arr : arr.filter(x => x.district_name === dist);
+      const editable = canEditMaintenance();
+
+      // 1. Fleet Status & Odometer
+      const fleetRows = filterByDist(maintFleet);
+      document.getElementById("maintFleetTbody").innerHTML = fleetRows.length
+        ? fleetRows.map(b => {
+            const statusLabels = {
+              active: "Active / In Service",
+              in_shop: "In Macon Shop",
+              out_of_service: "Out of Service (Red Tag)",
+              spare: "Spare Bus"
+            };
+            const pillClass =
+              b.service_status === "active" ? "pill-ok" :
+              b.service_status === "in_shop" ? "pill-due-soon" :
+              b.service_status === "out_of_service" ? "pill-overdue" : "pill-spare";
+
+            const statusControl = editable
+              ? `<select onchange='updateMaintBusStatus(${jsStringLiteral(b.id)}, this.value)' style="padding:0.35rem 0.55rem;font-size:0.84rem;">
+                  <option value="active" ${b.service_status === "active" ? "selected" : ""}>Active / In Service</option>
+                  <option value="in_shop" ${b.service_status === "in_shop" ? "selected" : ""}>In Macon Shop</option>
+                  <option value="out_of_service" ${b.service_status === "out_of_service" ? "selected" : ""}>Out of Service (Red Tag)</option>
+                  <option value="spare" ${b.service_status === "spare" ? "selected" : ""}>Spare Bus</option>
+                </select>`
+              : `<span class="status-pill ${pillClass}">${escapeHtml(statusLabels[b.service_status] || b.service_status)}</span>`;
+
+            const odoControl = editable
+              ? `<input type="number" value="${Number(b.current_odometer || 0)}" min="0" style="width:105px;padding:0.35rem 0.55rem;font-size:0.85rem;" onchange='updateMaintBusOdometer(${jsStringLiteral(b.id)}, this.value)' /> mi`
+              : `${Number(b.current_odometer || 0).toLocaleString()} mi`;
+
+            return `
+              <tr>
+                <td><strong>${escapeHtml(b.district_name)}</strong></td>
+                <td><strong>Bus #${escapeHtml(b.bus_number)}</strong></td>
+                <td>${escapeHtml(b.year_make_model || "—")}${b.vin ? `<div style="font-size:0.76rem;color:#94a3b8;">${escapeHtml(b.vin)}</div>` : ""}</td>
+                <td>${odoControl}</td>
+                <td>${statusControl}</td>
+                <td style="white-space:normal;max-width:220px;color:#cbd5e1;">${escapeHtml(b.status_notes || "—")}</td>
+                <td>
+                  ${editable ? `<button type="button" class="btn-sm" onclick='openMaintWorkOrderModal(${jsStringLiteral(b.district_name)}, ${jsStringLiteral(b.bus_number)}, ${Number(b.current_odometer || 0)})'>+ Ticket</button>` : `<span style="color:#64748b;font-size:0.8rem;">View Only</span>`}
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="7" style="color:#94a3b8;">No buses registered for this filter yet. Click "+ Add District Bus" to add Macon R-1 or partner district buses.</td></tr>`;
+
+      // 2. Preventive Maintenance & Due Alerts
+      const pmRows = filterByDist(maintSchedules);
+      document.getElementById("maintPmTbody").innerHTML = pmRows.length
+        ? pmRows.map(s => {
+            const pillHtml = s.alert_status === "overdue"
+              ? `<span class="status-pill pill-overdue">Overdue</span>`
+              : s.alert_status === "due_soon"
+              ? `<span class="status-pill pill-due-soon">Due Soon</span>`
+              : `<span class="status-pill pill-ok">OK</span>`;
+
+            const milesText = s.next_due_miles != null
+              ? `${Number(s.current_odometer || 0).toLocaleString()} / <strong>${Number(s.next_due_miles).toLocaleString()} mi</strong> (${s.miles_remaining >= 0 ? `${s.miles_remaining} mi left` : `${Math.abs(s.miles_remaining)} mi over`})`
+              : `${Number(s.current_odometer || 0).toLocaleString()} mi (Date-based)`;
+
+            const dateText = s.next_due_date
+              ? `${escapeHtml(s.next_due_date)} (${s.days_remaining >= 0 ? `${s.days_remaining}d left` : `${Math.abs(s.days_remaining)}d over`})`
+              : "—";
+
+            return `
+              <tr>
+                <td>${pillHtml}</td>
+                <td><strong>${escapeHtml(s.district_name)}</strong> &bull; Bus #${escapeHtml(s.bus_number)}</td>
+                <td><strong>${escapeHtml(s.service_type)}</strong></td>
+                <td>${milesText}</td>
+                <td>${dateText}</td>
+                <td style="color:#94a3b8;font-size:0.85rem;">${Number(s.notify_before_miles || 0)} mi / ${Number(s.notify_before_days || 0)} days prior</td>
+                <td>
+                  ${editable ? `<button type="button" class="btn-sm btn-success" onclick='completeMaintPmService(${jsStringLiteral(s.schedule_id)}, ${Number(s.current_odometer || 0)})'>✓ Mark Done</button>` : `<span style="color:#64748b;font-size:0.8rem;">View Only</span>`}
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="7" style="color:#94a3b8;">No preventive maintenance schedules created yet.</td></tr>`;
+
+      // 3. Work Orders & Parts / Vendor Cost Tracking
+      const woRows = filterByDist(maintWorkOrders);
+      const openCount = woRows.filter(w => w.status !== "completed").length;
+      const partsSum = woRows.reduce((acc, w) => acc + Number(w.parts_cost || 0), 0);
+      const laborSum = woRows.reduce((acc, w) => acc + Number(w.labor_cost || 0), 0);
+      const totalSum = partsSum + laborSum;
+
+      document.getElementById("maintCostSummary").innerHTML = `
+        <div class="kpi-box">Open Work Orders: <strong>${openCount}</strong></div>
+        <div class="kpi-box">Parts Total: <strong>$${partsSum.toFixed(2)}</strong></div>
+        <div class="kpi-box">Labor Total: <strong>$${laborSum.toFixed(2)}</strong></div>
+        <div class="kpi-box">Total Shop Cost: <strong>$${totalSum.toFixed(2)}</strong></div>
+      `;
+
+      document.getElementById("maintWoTbody").innerHTML = woRows.length
+        ? woRows.map(w => {
+            const statusControl = editable
+              ? `<select onchange='updateMaintWorkOrderStatus(${jsStringLiteral(w.id)}, this.value)' style="padding:0.3rem 0.5rem;font-size:0.82rem;">
+                  <option value="open" ${w.status === "open" ? "selected" : ""}>Open</option>
+                  <option value="in_progress" ${w.status === "in_progress" ? "selected" : ""}>In Progress</option>
+                  <option value="waiting_parts" ${w.status === "waiting_parts" ? "selected" : ""}>Waiting Parts</option>
+                  <option value="completed" ${w.status === "completed" ? "selected" : ""}>Completed</option>
+                </select>`
+              : escapeHtml(w.status);
+
+            return `
+              <tr>
+                <td style="font-family:monospace;font-weight:700;color:#38bdf8;">${escapeHtml(w.ticket_number)}</td>
+                <td><strong>${escapeHtml(w.district_name)}</strong><br>Bus #${escapeHtml(w.bus_number)}</td>
+                <td style="white-space:normal;max-width:260px;">
+                  <strong>${escapeHtml(w.title)}</strong>
+                  <div style="font-size:0.78rem;color:#94a3b8;">${escapeHtml(w.category)}${w.description ? ` &bull; ${escapeHtml(w.description)}` : ""}</div>
+                </td>
+                <td>
+                  <span style="text-transform:uppercase;font-size:0.75rem;font-weight:700;color:#fde047;">${escapeHtml(w.priority)}</span> &bull;
+                  ${statusControl}
+                </td>
+                <td>
+                  ${escapeHtml(w.assigned_mechanic || "Unassigned")}
+                  <div style="font-size:0.78rem;color:#94a3b8;">Vendor: ${escapeHtml(w.vendor_name || "In-House")}</div>
+                </td>
+                <td>
+                  <strong>$${Number(w.total_cost || 0).toFixed(2)}</strong>
+                  <div style="font-size:0.78rem;color:#94a3b8;">${escapeHtml(w.parts_used || "No parts listed")}</div>
+                </td>
+                <td>
+                  ${editable && w.status !== "completed"
+                    ? `<button type="button" class="btn-sm btn-success" onclick='updateMaintWorkOrderStatus(${jsStringLiteral(w.id)}, "completed")'>Close</button>`
+                    : `<span style="color:#86efac;font-size:0.82rem;">${w.status === "completed" ? "✓ Closed" : "—"}</span>`}
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="7" style="color:#94a3b8;">No work orders logged for this filter.</td></tr>`;
+
+      // 4. Driver Pre-Trip / Post-Trip Defects
+      const defRows = filterByDist(maintDefects);
+      document.getElementById("maintDefectsTbody").innerHTML = defRows.length
+        ? defRows.map(d => {
+            const sevClass =
+              d.severity === "unsafe_to_drive" ? "pill-overdue" :
+              d.severity === "major" ? "pill-due-soon" : "pill-ok";
+
+            return `
+              <tr>
+                <td style="font-size:0.82rem;color:#cbd5e1;">${escapeHtml(new Date(d.reported_at).toLocaleString())}</td>
+                <td><strong>${escapeHtml(d.district_name)}</strong> &bull; Bus #${escapeHtml(d.bus_number)}</td>
+                <td>${escapeHtml(d.inspection_type)} &bull; ${escapeHtml(d.driver_name)}</td>
+                <td><span class="status-pill ${sevClass}">${escapeHtml(String(d.severity || "").replaceAll("_", " "))}</span></td>
+                <td style="white-space:normal;max-width:280px;">${escapeHtml(d.defect_summary)}</td>
+                <td>
+                  ${d.status === "new" && editable
+                    ? `<button type="button" class="btn-sm" onclick='convertMaintDefectToWo(${jsStringLiteral(d.id)})'>Convert to Work Order</button>`
+                    : `<span style="color:#86efac;font-weight:600;font-size:0.82rem;">${escapeHtml(String(d.status || "").replaceAll("_", " "))}</span>`}
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="6" style="color:#94a3b8;">No driver defect reports logged.</td></tr>`;
+
+      // 5. Full Android Pre-Trip Inspection Logs
+      const preTripRows = filterByDist(maintPreTripReports);
+      document.getElementById("maintPreTripTbody").innerHTML = preTripRows.length
+        ? preTripRows.map(r => {
+            const pillClass =
+              r.status === "unsafe_to_drive" ? "pill-overdue" :
+              r.status === "defects_found" ? "pill-due-soon" : "pill-ok";
+            const statusText =
+              r.status === "unsafe_to_drive" ? "Unsafe / Red Tag" :
+              r.status === "defects_found" ? "Defects Found" : "Passed";
+
+            return `
+              <tr>
+                <td style="font-size:0.82rem;color:#cbd5e1;">${escapeHtml(new Date(r.created_at).toLocaleString())}</td>
+                <td><strong>${escapeHtml(r.district_name || "Macon R-1")}</strong> &bull; Bus #${escapeHtml(r.bus_number)}</td>
+                <td>${escapeHtml(r.driver_name)}</td>
+                <td>${escapeHtml(r.inspection_type || "Pre-Trip")}${r.odometer != null ? ` &bull; ${Number(r.odometer).toLocaleString()} mi` : ""}</td>
+                <td><span class="status-pill ${pillClass}">${escapeHtml(statusText)}</span></td>
+                <td style="white-space:normal;max-width:280px;">${escapeHtml(r.comments || "All items OK")}</td>
+                <td>
+                  <button type="button" class="btn-sm btn-secondary" onclick='openPreTripDetailModal(${jsStringLiteral(r.id)})'>View Checklist</button>
+                </td>
+              </tr>
+            `;
+          }).join("")
+        : `<tr><td colspan="7" style="color:#94a3b8;">No Android pre-trip inspection reports received yet.</td></tr>`;
+    }
+
+    // Maintenance Modals & Mutations
+    function openMaintBusModal() {
+      if (!canEditMaintenance()) return;
+      document.getElementById("mb_district").value = "Macon R-1";
+      document.getElementById("mb_bus").value = "";
+      document.getElementById("mb_ymm").value = "";
+      document.getElementById("mb_vin").value = "";
+      document.getElementById("mb_odo").value = "0";
+      document.getElementById("mb_status").value = "active";
+      document.getElementById("mb_notes").value = "";
+      document.getElementById("maintBusError").textContent = "";
+      document.getElementById("maintBusModal").classList.remove("hidden");
+    }
+
+    function closeMaintBusModal() {
+      document.getElementById("maintBusModal").classList.add("hidden");
+    }
+
+    async function saveMaintBus() {
+      if (!canEditMaintenance()) return;
+      const errEl = document.getElementById("maintBusError");
+      const btn = document.getElementById("saveMaintBusBtn");
+      errEl.textContent = "";
+
+      const district_name = document.getElementById("mb_district").value.trim();
+      const bus_number = normalizeLiveBusNumber(document.getElementById("mb_bus").value);
+      const year_make_model = document.getElementById("mb_ymm").value.trim() || null;
+      const vin = document.getElementById("mb_vin").value.trim() || null;
+      const current_odometer = Math.max(0, Number(document.getElementById("mb_odo").value) || 0);
+      const service_status = document.getElementById("mb_status").value;
+      const status_notes = document.getElementById("mb_notes").value.trim() || null;
+
+      if (!district_name || !bus_number) {
+        errEl.textContent = "District Name and Bus Number are required.";
+        return;
+      }
+
+      btn.disabled = true;
+      const { error } = await sb
+        .from("maintenance_fleet")
+        .upsert(
+          {
+            district_name,
+            bus_number,
+            year_make_model,
+            vin,
+            current_odometer,
+            service_status,
+            status_notes,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: "district_name,bus_number" }
+        );
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = "Failed to save bus: " + error.message;
+        return;
+      }
+
+      closeMaintBusModal();
+      await loadMaintenanceData();
+    }
+
+    async function updateMaintBusOdometer(busId, newOdo) {
+      if (!canEditMaintenance()) return;
+      const odo = Math.max(0, Number(newOdo) || 0);
+      const { error } = await sb
+        .from("maintenance_fleet")
+        .update({ current_odometer: odo, updated_at: new Date().toISOString() })
+        .eq("id", busId);
+
+      if (error) {
+        document.getElementById("maintStatus").textContent = "Failed to update odometer: " + error.message;
+        return;
+      }
+      await loadMaintenanceData();
+    }
+
+    async function updateMaintBusStatus(busId, newStatus) {
+      if (!canEditMaintenance()) return;
+      let status_notes = null;
+      if (newStatus === "out_of_service" || newStatus === "in_shop") {
+        const reason = prompt("Optional shop / out-of-service note:");
+        if (reason !== null && reason.trim()) status_notes = reason.trim();
+      }
+
+      const { error } = await sb
+        .from("maintenance_fleet")
+        .update({ service_status: newStatus, status_notes, updated_at: new Date().toISOString() })
+        .eq("id", busId);
+
+      if (error) {
+        document.getElementById("maintStatus").textContent = "Failed to update bus status: " + error.message;
+        return;
+      }
+      await loadMaintenanceData();
+    }
+
+    function openMaintScheduleModal() {
+      if (!canEditMaintenance()) return;
+      const sel = document.getElementById("ms_bus_select");
+      if (maintFleet.length === 0) {
+        document.getElementById("maintStatus").textContent =
+          "Add at least one bus to Fleet Status & Odometer first before creating a PM schedule.";
+        return;
+      }
+
+      sel.innerHTML = maintFleet
+        .map(b => `<option value="${escapeHtml(b.id)}">${escapeHtml(b.district_name)} — Bus #${escapeHtml(b.bus_number)} (${Number(b.current_odometer || 0).toLocaleString()} mi)</option>`)
+        .join("");
+
+      document.getElementById("ms_service_type").value = "Oil & Filter Service";
+      document.getElementById("ms_interval_miles").value = "5000";
+      document.getElementById("ms_interval_days").value = "180";
+      document.getElementById("ms_warn_miles").value = "500";
+      document.getElementById("ms_warn_days").value = "14";
+      document.getElementById("ms_notes").value = "";
+      document.getElementById("maintSchedError").textContent = "";
+      document.getElementById("maintScheduleModal").classList.remove("hidden");
+    }
+
+    function closeMaintScheduleModal() {
+      document.getElementById("maintScheduleModal").classList.add("hidden");
+    }
+
+    async function saveMaintSchedule() {
+      if (!canEditMaintenance()) return;
+      const errEl = document.getElementById("maintSchedError");
+      const btn = document.getElementById("saveMaintSchedBtn");
+      errEl.textContent = "";
+
+      const fleetBusId = document.getElementById("ms_bus_select").value;
+      const bus = maintFleet.find(b => String(b.id) === String(fleetBusId));
+      const service_type = document.getElementById("ms_service_type").value.trim();
+      const interval_miles = Math.max(0, Number(document.getElementById("ms_interval_miles").value) || 0);
+      const interval_days = Math.max(0, Number(document.getElementById("ms_interval_days").value) || 0);
+      const notify_before_miles = Math.max(0, Number(document.getElementById("ms_warn_miles").value) || 0);
+      const notify_before_days = Math.max(0, Number(document.getElementById("ms_warn_days").value) || 0);
+      const notes = document.getElementById("ms_notes").value.trim() || null;
+
+      if (!bus || !service_type) {
+        errEl.textContent = "Select a bus and enter a Service Type.";
+        return;
+      }
+      if (interval_miles === 0 && interval_days === 0) {
+        errEl.textContent = "Enter either Interval Miles or Interval Days greater than 0.";
+        return;
+      }
+
+      const curOdo = Number(bus.current_odometer || 0);
+      const next_due_miles = interval_miles > 0 ? curOdo + interval_miles : null;
+      const next_due_date = interval_days > 0
+        ? new Date(Date.now() + interval_days * 86400000).toISOString().slice(0, 10)
+        : null;
+
+      btn.disabled = true;
+      const { error } = await sb.from("maintenance_schedules").insert({
+        fleet_bus_id: bus.id,
+        district_name: bus.district_name,
+        bus_number: bus.bus_number,
+        service_type,
+        interval_miles: interval_miles || null,
+        interval_days: interval_days || null,
+        last_service_miles: curOdo,
+        last_service_date: new Date().toISOString().slice(0, 10),
+        next_due_miles,
+        next_due_date,
+        notify_before_miles,
+        notify_before_days,
+        assigned_mechanic_email: currentSessionUserEmail || null,
+        notes
+      });
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = "Failed to save schedule: " + error.message;
+        return;
+      }
+
+      closeMaintScheduleModal();
+      await loadMaintenanceData();
+    }
+
+    async function completeMaintPmService(scheduleId, currentOdo) {
+      if (!canEditMaintenance()) return;
+      const { data: sched, error: fetchErr } = await sb
+        .from("maintenance_schedules")
+        .select("*")
+        .eq("id", scheduleId)
+        .single();
+
+      if (fetchErr || !sched) {
+        document.getElementById("maintStatus").textContent = "Could not load schedule details.";
+        return;
+      }
+
+      const next_due_miles = sched.interval_miles ? Number(currentOdo) + Number(sched.interval_miles) : null;
+      const next_due_date = sched.interval_days
+        ? new Date(Date.now() + Number(sched.interval_days) * 86400000).toISOString().slice(0, 10)
+        : null;
+
+      const { error } = await sb
+        .from("maintenance_schedules")
+        .update({
+          last_service_miles: Number(currentOdo),
+          last_service_date: new Date().toISOString().slice(0, 10),
+          next_due_miles,
+          next_due_date,
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", scheduleId);
+
+      if (error) {
+        document.getElementById("maintStatus").textContent = "Failed to update PM schedule: " + error.message;
+        return;
+      }
+
+      await sb
+        .from("maintenance_notifications")
+        .update({
+          acknowledged_by: currentSessionUserEmail || "mechanic",
+          acknowledged_at: new Date().toISOString()
+        })
+        .eq("schedule_id", scheduleId)
+        .is("acknowledged_at", null);
+
+      await loadMaintenanceData();
+    }
+
+    function openMaintWorkOrderModal(prefillDistrict = "Macon R-1", prefillBus = "", prefillOdo = "") {
+      if (!canEditMaintenance()) return;
+      document.getElementById("wo_district").value = prefillDistrict || "Macon R-1";
+      document.getElementById("wo_bus").value = prefillBus || "";
+      document.getElementById("wo_title").value = "";
+      document.getElementById("wo_category").value = "General Repair";
+      document.getElementById("wo_priority").value = "normal";
+      document.getElementById("wo_odo").value = prefillOdo !== "" && prefillOdo !== null ? String(prefillOdo) : "";
+      document.getElementById("wo_vendor").value = "In-House (Macon Shop)";
+      document.getElementById("wo_parts").value = "";
+      document.getElementById("wo_parts_cost").value = "0";
+      document.getElementById("wo_labor_cost").value = "0";
+      document.getElementById("wo_desc").value = "";
+      document.getElementById("maintWoError").textContent = "";
+      document.getElementById("maintWoModal").classList.remove("hidden");
+    }
+
+    function closeMaintWorkOrderModal() {
+      document.getElementById("maintWoModal").classList.add("hidden");
+    }
+
+    async function saveMaintWorkOrder() {
+      if (!canEditMaintenance()) return;
+      const errEl = document.getElementById("maintWoError");
+      const btn = document.getElementById("saveMaintWoBtn");
+      errEl.textContent = "";
+
+      const district_name = document.getElementById("wo_district").value.trim();
+      const bus_number = normalizeLiveBusNumber(document.getElementById("wo_bus").value);
+      const title = document.getElementById("wo_title").value.trim();
+      const category = document.getElementById("wo_category").value;
+      const priority = document.getElementById("wo_priority").value;
+      const odoRaw = document.getElementById("wo_odo").value.trim();
+      const odometer_at_service = odoRaw !== "" ? Math.max(0, Number(odoRaw)) : null;
+      const vendor_name = document.getElementById("wo_vendor").value.trim() || "In-House (Macon Shop)";
+      const parts_used = document.getElementById("wo_parts").value.trim() || null;
+      const parts_cost = Math.max(0, Number(document.getElementById("wo_parts_cost").value) || 0);
+      const labor_cost = Math.max(0, Number(document.getElementById("wo_labor_cost").value) || 0);
+      const description = document.getElementById("wo_desc").value.trim() || null;
+
+      if (!district_name || !bus_number || !title) {
+        errEl.textContent = "District Name, Bus Number, and Work Order Title are required.";
+        return;
+      }
+
+      btn.disabled = true;
+      const { error } = await sb.from("maintenance_work_orders").insert({
+        district_name,
+        bus_number,
+        title,
+        category,
+        priority,
+        odometer_at_service,
+        vendor_name,
+        parts_used,
+        parts_cost,
+        labor_cost,
+        description,
+        assigned_mechanic: currentSessionUserEmail || null,
+        created_by: currentSessionUserEmail || null
+      });
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = "Failed to create work order: " + error.message;
+        return;
+      }
+
+      closeMaintWorkOrderModal();
+      await loadMaintenanceData();
+    }
+
+    async function updateMaintWorkOrderStatus(woId, status) {
+      if (!canEditMaintenance()) return;
+      const { error } = await sb
+        .from("maintenance_work_orders")
+        .update({
+          status,
+          completed_at: status === "completed" ? new Date().toISOString() : null
+        })
+        .eq("id", woId);
+
+      if (error) {
+        document.getElementById("maintStatus").textContent = "Failed to update work order: " + error.message;
+        return;
+      }
+      await loadMaintenanceData();
+    }
+
+    function openMaintDefectModal() {
+      document.getElementById("df_district").value = "Macon R-1";
+      document.getElementById("df_bus").value = "";
+      document.getElementById("df_type").value = "Pre-Trip";
+      document.getElementById("df_severity").value = "minor";
+      document.getElementById("df_driver").value = "";
+      document.getElementById("df_odo").value = "";
+      document.getElementById("df_summary").value = "";
+      document.getElementById("maintDefectError").textContent = "";
+      document.getElementById("maintDefectModal").classList.remove("hidden");
+    }
+
+    function closeMaintDefectModal() {
+      document.getElementById("maintDefectModal").classList.add("hidden");
+    }
+
+    async function saveMaintDefect() {
+      const errEl = document.getElementById("maintDefectError");
+      const btn = document.getElementById("saveMaintDefectBtn");
+      errEl.textContent = "";
+
+      const district_name = document.getElementById("df_district").value.trim();
+      const bus_number = normalizeLiveBusNumber(document.getElementById("df_bus").value);
+      const inspection_type = document.getElementById("df_type").value;
+      const severity = document.getElementById("df_severity").value;
+      const driver_name = document.getElementById("df_driver").value.trim();
+      const odoRaw = document.getElementById("df_odo").value.trim();
+      const odometer = odoRaw !== "" ? Math.max(0, Number(odoRaw)) : null;
+      const defect_summary = document.getElementById("df_summary").value.trim();
+
+      if (!district_name || !bus_number || !driver_name || !defect_summary) {
+        errEl.textContent = "District Name, Bus Number, Driver Name, and Defect Description are required.";
+        return;
+      }
+
+      btn.disabled = true;
+      const { error } = await sb.from("maintenance_defect_reports").insert({
+        district_name,
+        bus_number,
+        inspection_type,
+        severity,
+        driver_name,
+        odometer,
+        defect_summary
+      });
+
+      if (error) {
+        btn.disabled = false;
+        errEl.textContent = "Failed to submit defect report: " + error.message;
+        return;
+      }
+
+      if (severity === "unsafe_to_drive" && canEditMaintenance()) {
+        await sb
+          .from("maintenance_fleet")
+          .update({
+            service_status: "out_of_service",
+            status_notes: `Driver Red Tag: ${defect_summary}`,
+            updated_at: new Date().toISOString()
+          })
+          .eq("district_name", district_name)
+          .eq("bus_number", bus_number);
+      }
+
+      btn.disabled = false;
+      closeMaintDefectModal();
+      await loadMaintenanceData();
+    }
+
+    async function convertMaintDefectToWo(defectId) {
+      if (!canEditMaintenance()) return;
+      const d = maintDefects.find(x => String(x.id) === String(defectId));
+      if (!d) return;
+
+      const { data: wo, error: woErr } = await sb
+        .from("maintenance_work_orders")
+        .insert({
+          district_name: d.district_name,
+          bus_number: d.bus_number,
+          category: "General Repair",
+          priority: d.severity === "unsafe_to_drive" ? "critical" : d.severity === "major" ? "high" : "normal",
+          title: `[${d.inspection_type}] ${d.defect_summary}`,
+          description: `Reported by driver ${d.driver_name}`,
+          odometer_at_service: d.odometer || null,
+          assigned_mechanic: currentSessionUserEmail || null,
+          created_by: currentSessionUserEmail || null
+        })
+        .select()
+        .single();
+
+      if (woErr || !wo) {
+        document.getElementById("maintStatus").textContent = "Failed to convert defect to work order: " + (woErr?.message || "");
+        return;
+      }
+
+      await sb
+        .from("maintenance_defect_reports")
+        .update({ status: "converted_to_wo", work_order_id: wo.id })
+        .eq("id", defectId);
+
+      await loadMaintenanceData();
     }
 
     /* --- STUDENT CARD LABEL PRINTING --- */
@@ -1787,6 +3132,7 @@
       const { data: { session } } = await sb.auth.getSession();
       if (!session) {
         currentSessionUserId = null;
+        currentSessionUserEmail = null;
         currentDistrict = null;
         currentUserRole = null;
         mustChangePasswordRequired = false;
@@ -1799,6 +3145,7 @@
       }
 
       currentSessionUserId = session.user.id;
+      currentSessionUserEmail = session.user.email || null;
       document.getElementById("signOutBtn").classList.remove("hidden");
       document.getElementById("changePasswordBtn").classList.remove("hidden");
 
@@ -1826,6 +3173,7 @@
         superuser: "Superuser",
         district_admin: "District Admin",
         dispatcher: "Dispatcher",
+        mechanic: "Mechanic",
         driver: "Driver (View Only)"
       };
       const roleLabel = roleLabels[currentUserRole] || currentUserRole;
@@ -1848,7 +3196,13 @@
 
       document.getElementById("portalMain").classList.remove("hidden");
       applyRolePermissions();
-      await loadDashboard();
+
+      if (currentUserRole === "mechanic") {
+        switchTab("maintenance");
+      } else {
+        await loadDashboard();
+        await loadMaintenanceData();
+      }
     }
 
     function applyRolePermissions() {
@@ -1860,6 +3214,13 @@
       document.getElementById("rosterSubtitle").textContent = canEditRoutes()
         ? "Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates."
         : "Read-only roster view. Contact a dispatcher or district admin to request route or stop changes.";
+
+      // Maintenance Role Controls
+      const maintEditable = canEditMaintenance();
+      document.getElementById("maintAddBusBtn").classList.toggle("hidden", !maintEditable);
+      document.getElementById("maintAddPmBtn").classList.toggle("hidden", !maintEditable);
+      document.getElementById("maintAddWoBtn").classList.toggle("hidden", !maintEditable);
+      document.getElementById("ackMaintAlertsBtn").classList.toggle("hidden", !maintEditable);
 
       if (!canPrintCardLabels()) {
         selectedLabelStudentIds.clear();
@@ -1909,8 +3270,10 @@
 
     async function signOutPortal() {
       await cleanupLiveFleetTracking();
+      await cleanupMaintenanceRealtime();
       await sb.auth.signOut();
       currentSessionUserId = null;
+      currentSessionUserEmail = null;
       currentDistrict = null;
       currentUserRole = null;
       mustChangePasswordRequired = false;
@@ -1920,6 +3283,12 @@
       allStudents = [];
       allScans = [];
       districtStaffList = [];
+      maintFleet = [];
+      maintSchedules = [];
+      maintWorkOrders = [];
+      maintDefects = [];
+      maintNotifications = [];
+      maintPreTripReports = [];
       switchTab("logs");
       await checkSession();
     }
@@ -1929,12 +3298,14 @@
       document.getElementById("studentsSection").classList.toggle("hidden", tab !== "students");
       document.getElementById("mapSection").classList.toggle("hidden", tab !== "map");
       document.getElementById("liveMapSection").classList.toggle("hidden", tab !== "livemap");
+      document.getElementById("maintenanceSection").classList.toggle("hidden", tab !== "maintenance");
       document.getElementById("staffSection").classList.toggle("hidden", tab !== "staff");
 
       document.getElementById("tabLogsBtn").classList.toggle("active", tab === "logs");
       document.getElementById("tabStudentsBtn").classList.toggle("active", tab === "students");
       document.getElementById("tabMapBtn").classList.toggle("active", tab === "map");
       document.getElementById("tabLiveMapBtn").classList.toggle("active", tab === "livemap");
+      document.getElementById("tabMaintenanceBtn").classList.toggle("active", tab === "maintenance");
       document.getElementById("tabStaffBtn").classList.toggle("active", tab === "staff");
 
       if ((tab === "students" || tab === "map") && allStudents.length === 0) {
@@ -1945,6 +3316,8 @@
         initOrRenderMap();
       } else if (tab === "livemap") {
         initOrRenderLiveFleetMap();
+      } else if (tab === "maintenance") {
+        loadMaintenanceData();
       } else if (tab === "staff" && isAdmin()) {
         loadStaff();
       }
@@ -2058,6 +3431,7 @@
                     ${showSuperuserOption ? `<option value="superuser" ${u.role === "superuser" ? "selected" : ""}>Superuser</option>` : ""}
                     <option value="district_admin" ${u.role === "district_admin" ? "selected" : ""}>District Admin</option>
                     <option value="dispatcher" ${u.role === "dispatcher" ? "selected" : ""}>Dispatcher</option>
+                    <option value="mechanic" ${u.role === "mechanic" ? "selected" : ""}>Mechanic</option>
                     <option value="driver" ${u.role === "driver" ? "selected" : ""}>Driver (View Only)</option>
                   </select>
                 </td>
@@ -3951,34 +5325,29 @@
             renderStudents();
             await renderRouteMap({ skipFitBounds: true });
             document.getElementById("mapSummary").textContent =
-              `Moved ${typeTitle} to ${roundedLat}, ${roundedLng}.`;
+              `Saved new GPS (${roundedLat}, ${roundedLng}) for ${typeTitle}.`;
           });
         }
       });
 
-      waypoints.forEach(wp => {
+      waypoints.forEach((wp, idx) => {
         const wpPos = [wp.lat, wp.lng];
         latLngs.push(wpPos);
 
         const wpIcon = L.divIcon({
           className: "",
-          html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;cursor:grab;" title="Drag to adjust route"><div class="via-pin"></div></div>`,
+          html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;" title="Route adjustment point #${idx + 1}"><div class="via-pin"></div></div>`,
           iconSize: [18, 18],
           iconAnchor: [9, 9]
         });
 
         const wpPopup = `
-          <strong>Route Adjustment Point</strong><br>
-          ${escapeHtml(wp.lat)}, ${escapeHtml(wp.lng)}<br>
-          ${editable ? `
-            <div style="margin-top:6px;display:flex;flex-direction:column;gap:6px;">
-              <em>Drag dot to shape route</em>
-              <button type="button" class="btn-sm btn-danger" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button>
-            </div>
-          ` : ""}
+          <strong>Route Adjustment Point #${idx + 1}</strong><br>
+          ${wp.lat}, ${wp.lng}
+          ${editable ? `<div style="margin-top:6px;"><em>Drag dot to reshape road</em><br><button type="button" class="btn-sm btn-danger" style="margin-top:6px;" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button></div>` : ""}
         `;
 
-        const wpMarker = L.marker(wpPos, { icon: wpIcon, draggable: editable, zIndexOffset: 250 })
+        const wpMarker = L.marker(wpPos, { icon: wpIcon, draggable: editable })
           .bindPopup(wpPopup)
           .addTo(routeLayerGroup);
 
@@ -3986,21 +5355,19 @@
           wpMarker.on("dragend", async (ev) => {
             const { lat, lng } = ev.target.getLatLng();
             const currentWps = loadRouteWaypoints(selectedBus, period);
-            const target = currentWps.find(item => item.id === wp.id);
-            if (!target) return;
-
-            target.lat = Number(lat.toFixed(6));
-            target.lng = Number(lng.toFixed(6));
-            saveRouteWaypoints(selectedBus, period, currentWps);
-            await renderRouteMap({ skipFitBounds: true });
-            document.getElementById("mapSummary").textContent =
-              `Adjusted route path to ${target.lat}, ${target.lng}.`;
+            const targetWp = currentWps.find(item => item.id === wp.id);
+            if (targetWp) {
+              targetWp.lat = Number(lat.toFixed(6));
+              targetWp.lng = Number(lng.toFixed(6));
+              saveRouteWaypoints(selectedBus, period, currentWps);
+              await renderRouteMap({ skipFitBounds: true });
+            }
           });
         }
       });
 
-      if (!skipFitBounds && latLngs.length > 0) {
-        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [40, 40] });
+      if (latLngs.length > 0 && !skipFitBounds) {
+        routeMapInstance.fitBounds(L.latLngBounds(latLngs), { padding: [50, 50], maxZoom: 15 });
       }
     }
 
