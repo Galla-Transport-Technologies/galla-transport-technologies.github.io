@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>District Operations Portal | Galla Transport Technologies</title>
+  <link rel="icon" href="tiger-paw-m.png" type="image/png" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -72,6 +73,30 @@
       font-size: 13px;
       color: #0f172a;
       cursor: pointer;
+    }
+    .live-route-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 0.38rem 0.65rem;
+      font-size: 0.88rem;
+      color: #e2e8f0;
+    }
+    .live-route-control label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      cursor: pointer;
+      margin: 0;
+      font-weight: 600;
+    }
+    .live-route-control select {
+      padding: 0.2rem 0.4rem;
+      font-size: 0.84rem;
+      border-color: #475569;
     }
     .live-status-badge {
       display: inline-flex;
@@ -471,10 +496,20 @@
               <p id="liveMapSummary" style="color: #94a3b8; margin: 0.3rem 0 0; font-size: 0.9rem;">Real-time positions for all active buses broadcasting GPS from Tiger Transport tablets.</p>
             </div>
             <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center;">
-              <select id="liveFleetBusFilter" onchange="renderLiveFleetMarkers(true)">
+              <select id="liveFleetBusFilter" onchange="onLiveFleetBusChange()">
                 <option value="">All Active Buses</option>
               </select>
-              <button type="button" class="btn-secondary" onclick="renderLiveFleetMarkers(true)">Center on Buses</button>
+              <div class="live-route-control" title="Overlay planned road route line(s) colored by bus number using the active AM/PM shift from the tablet app">
+                <label for="liveShowPlannedRouteCb">
+                  <input type="checkbox" id="liveShowPlannedRouteCb" onchange="onLivePlannedRouteToggle()" style="width:auto;margin:0;cursor:pointer;" />
+                  <span>Show Planned Route</span>
+                </label>
+                <select id="livePlannedPeriodSelect" onchange="renderLivePlannedRouteOverlay()" title="Fallback shift if tablet has not reported AM/PM" disabled>
+                  <option value="AM">AM</option>
+                  <option value="PM">PM</option>
+                </select>
+              </div>
+              <button type="button" class="btn-secondary" onclick="centerLiveFleetView()">Center on Buses</button>
               <button type="button" id="liveMapLayerToggleBtn" class="btn-secondary" onclick="toggleLiveMapLayer()">Satellite View</button>
               <button type="button" class="btn-secondary" onclick="refreshAllLiveBusLocations(true)">Refresh Now</button>
               <span id="liveFleetStatusBadge" class="live-status-badge" title="Active live bus count">
@@ -688,8 +723,23 @@
 
     // Live Fleet Map State (Separate Tab)
     const LIVE_BUS_STALE_MS = 3 * 60 * 1000;
+    const BUS_ROUTE_COLOR_MAP = {
+      "1": "#22c55e", // Green
+      "2": "#a855f7", // Purple
+      "3": "#ec4899", // Pink
+      "4": "#14b8a6", // Teal
+      "5": "#f97316", // Orange
+      "6": "#818cf8", // Indigo
+      "7": "#38bdf8", // Sky Blue
+      "8": "#f43f5e", // Rose
+      "9": "#10b981", // Emerald
+      "10": "#c084fc" // Lavender
+    };
+
     let liveFleetMapInstance = null;
     let liveFleetLayerGroup = null;
+    let livePlannedRouteLayerGroup = null;
+    let livePlannedRouteCoords = [];
     let liveStreetBaseLayer = null;
     let liveSatelliteBaseLayer = null;
     let isLiveSatelliteView = false;
@@ -741,6 +791,34 @@
     }
 
     /* --- LIVE FLEET MAP (DEDICATED TAB) --- */
+    function getPlannedRouteColor(busNum) {
+      const cleanBus = normalizeLiveBusNumber(busNum);
+      if (BUS_ROUTE_COLOR_MAP[cleanBus]) {
+        return BUS_ROUTE_COLOR_MAP[cleanBus];
+      }
+
+      let hash = 0;
+      for (let i = 0; i < cleanBus.length; i++) {
+        hash = ((hash << 5) - hash + cleanBus.charCodeAt(i)) | 0;
+      }
+      const hue = Math.abs(hash) % 360;
+      return `hsl(${hue}, 85%, 60%)`;
+    }
+
+    function normalizeRoutePeriod(val) {
+      const upper = String(val || "").trim().toUpperCase();
+      if (upper === "AM" || upper === "PM") return upper;
+      return null;
+    }
+
+    function resolveActiveRoutePeriod(busNum) {
+      const cleanBus = normalizeLiveBusNumber(busNum);
+      const liveRow = cleanBus ? liveBusRowsByNumber.get(cleanBus) : null;
+      const appPeriod = normalizeRoutePeriod(liveRow?.route_mode);
+      const fallbackPeriod = normalizeRoutePeriod(document.getElementById("livePlannedPeriodSelect")?.value) || "AM";
+      return appPeriod || fallbackPeriod;
+    }
+
     function createLiveBusIcon(busNum) {
       return L.divIcon({
         className: "",
@@ -782,15 +860,231 @@
       const filterEl = document.getElementById("liveFleetBusFilter");
       if (!filterEl) return;
       const prevVal = filterEl.value;
-      const buses = Array.from(liveBusRowsByNumber.keys())
+      const busSet = new Set(liveBusRowsByNumber.keys());
+      allStudents.forEach(s => {
+        [...parseBusList(s.am_route), ...parseBusList(s.pm_route)].forEach(b => busSet.add(b));
+      });
+
+      const buses = Array.from(busSet)
         .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
 
-      filterEl.innerHTML = `<option value="">All Active Buses (${buses.length})</option>` + buses
+      filterEl.innerHTML = `<option value="">All Active Buses (${liveBusRowsByNumber.size})</option>` + buses
         .map(b => `<option value="${escapeHtml(b)}">Bus ${escapeHtml(b)}</option>`)
         .join("");
 
-      if (prevVal && liveBusRowsByNumber.has(prevVal)) {
+      if (prevVal && busSet.has(prevVal)) {
         filterEl.value = prevVal;
+      }
+      syncLivePlannedRouteControls();
+    }
+
+    function syncLivePlannedRouteControls() {
+      const selectedBus = normalizeLiveBusNumber(
+        document.getElementById("liveFleetBusFilter")?.value || ""
+      );
+      const cb = document.getElementById("liveShowPlannedRouteCb");
+      const periodSel = document.getElementById("livePlannedPeriodSelect");
+      if (!cb || !periodSel) return;
+
+      cb.disabled = false;
+
+      if (selectedBus) {
+        const liveRow = liveBusRowsByNumber.get(selectedBus);
+        const appPeriod = normalizeRoutePeriod(liveRow?.route_mode);
+        if (appPeriod) {
+          periodSel.value = appPeriod;
+        }
+        periodSel.disabled = !cb.checked || Boolean(appPeriod);
+      } else {
+        periodSel.disabled = !cb.checked;
+      }
+    }
+
+    async function onLiveFleetBusChange() {
+      syncLivePlannedRouteControls();
+      renderLiveFleetMarkers(false);
+      await renderLivePlannedRouteOverlay();
+      centerLiveFleetView();
+    }
+
+    async function onLivePlannedRouteToggle() {
+      syncLivePlannedRouteControls();
+      await renderLivePlannedRouteOverlay();
+      if (document.getElementById("liveShowPlannedRouteCb")?.checked) {
+        centerLiveFleetView();
+      }
+    }
+
+    function getOrderedRoutePointsForBus(selectedBus, period) {
+      const isPm = period === "PM";
+      const busRiders = allStudents.filter(s => {
+        const busList = parseBusList(isPm ? s.pm_route : s.am_route);
+        return selectedBus && busList.includes(selectedBus);
+      });
+
+      const stopGroupsMap = new Map();
+      busRiders.forEach(s => {
+        const lat = isPm ? s.pm_lat : s.am_lat;
+        const lng = isPm ? s.pm_lng : s.am_lng;
+        if (lat == null || lng == null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return;
+
+        const code = String(s.student_code || "");
+        const pointType = code.startsWith("START-") ? "start" :
+                          code.startsWith("TURN-") ? "turnaround" :
+                          code.startsWith("END-") ? "end" : "student";
+
+        const rawOrder = isPm ? s.pm_stop_order : s.am_stop_order;
+        const parsedOrder = rawOrder != null && String(rawOrder).trim() !== "" && Number.isFinite(Number(rawOrder))
+          ? Number(rawOrder)
+          : null;
+
+        const defaultOrder =
+          pointType === "start" ? 0 :
+          pointType === "end" ? 998 :
+          pointType === "turnaround" ? 997 :
+          999;
+
+        const orderNum = parsedOrder !== null ? parsedOrder : defaultOrder;
+        const orderLabel = parsedOrder !== null
+          ? String(parsedOrder)
+          : (pointType === "start" ? "S" : pointType === "turnaround" ? "T" : pointType === "end" ? "E" : "?");
+
+        const address = (isPm ? s.pm_address : s.am_address) || "No address listed";
+        const riderName = `${s.first_name || ""} ${s.last_name || ""}`.trim() || s.student_code;
+
+        const coordKey = `${Number(lat).toFixed(5)},${Number(lng).toFixed(5)}`;
+        const groupKey = pointType !== "student"
+          ? `${pointType}_${s.id}`
+          : `student_${orderNum}_${coordKey}`;
+
+        if (!stopGroupsMap.has(groupKey)) {
+          stopGroupsMap.set(groupKey, {
+            key: groupKey,
+            pointType,
+            order: orderNum,
+            orderLabel,
+            lat: Number(lat),
+            lng: Number(lng),
+            address,
+            students: []
+          });
+        }
+
+        stopGroupsMap.get(groupKey).students.push({
+          id: s.id,
+          student_code: code,
+          name: riderName
+        });
+      });
+
+      const groupedStops = Array.from(stopGroupsMap.values()).sort(comparePointsByOrder);
+      const waypoints = loadRouteWaypoints(selectedBus, period);
+      const orderedPoints = [
+        ...groupedStops,
+        ...waypoints.map(wp => ({ ...wp, isWaypoint: true }))
+      ].sort(comparePointsByOrder);
+
+      return { groupedStops, orderedPoints };
+    }
+
+    async function buildRoutePolylineLatLngs(busNum, period) {
+      const { orderedPoints } = getOrderedRoutePointsForBus(busNum, period);
+      if (orderedPoints.length === 0) {
+        return { coords: [], usedRoadRouting: false };
+      }
+
+      const routedPoints = buildTurnaroundForcedWaypoints(orderedPoints);
+      let usedRoadRouting = false;
+      const combinedLatLngs = [];
+
+      if (routedPoints.length === 1) {
+        combinedLatLngs.push([routedPoints[0].lat, routedPoints[0].lng]);
+        return { coords: combinedLatLngs, usedRoadRouting: false };
+      }
+
+      for (let i = 0; i < routedPoints.length - 1; i++) {
+        const ptA = routedPoints[i];
+        const ptB = routedPoints[i + 1];
+        let legResult = null;
+        try {
+          legResult = await fetchOsrmLeg(ptA, ptB);
+        } catch (err) {
+          console.warn("Live map OSRM leg fallback:", err);
+        }
+
+        if (legResult && legResult.coords.length > 0) {
+          usedRoadRouting = true;
+          const coordsCopy = [...legResult.coords];
+          if (combinedLatLngs.length > 0) coordsCopy.shift();
+          combinedLatLngs.push(...coordsCopy);
+        } else {
+          if (combinedLatLngs.length === 0) {
+            combinedLatLngs.push([ptA.lat, ptA.lng]);
+          }
+          combinedLatLngs.push([ptB.lat, ptB.lng]);
+        }
+      }
+
+      return { coords: combinedLatLngs, usedRoadRouting };
+    }
+
+    async function renderLivePlannedRouteOverlay() {
+      if (!liveFleetMapInstance || !livePlannedRouteLayerGroup) return;
+      livePlannedRouteLayerGroup.clearLayers();
+      livePlannedRouteCoords = [];
+
+      const showOverlay = Boolean(document.getElementById("liveShowPlannedRouteCb")?.checked);
+      syncLivePlannedRouteControls();
+      if (!showOverlay) return;
+
+      const selectedBus = normalizeLiveBusNumber(
+        document.getElementById("liveFleetBusFilter")?.value || ""
+      );
+
+      if (allStudents.length === 0) {
+        await loadStudents();
+        populateLiveFleetBusFilter();
+      }
+
+      const busesToDraw = selectedBus
+        ? [{ busNum: selectedBus, period: resolveActiveRoutePeriod(selectedBus) }]
+        : Array.from(liveBusRowsByNumber.entries())
+            .filter(([, row]) => getLiveRowFreshness(row).status === "live")
+            .map(([busNum]) => ({
+              busNum,
+              period: resolveActiveRoutePeriod(busNum)
+            }));
+
+      for (const item of busesToDraw) {
+        const { coords, usedRoadRouting } = await buildRoutePolylineLatLngs(item.busNum, item.period);
+        if (coords.length >= 2) {
+          const strokeColor = getPlannedRouteColor(item.busNum);
+          L.polyline(coords, {
+            color: strokeColor,
+            weight: 5,
+            dashArray: usedRoadRouting ? null : "6,6",
+            opacity: 0.85,
+            interactive: false
+          }).addTo(livePlannedRouteLayerGroup);
+          livePlannedRouteCoords.push(...coords);
+        }
+      }
+    }
+
+    function centerLiveFleetView() {
+      if (!liveFleetMapInstance) return;
+      const bounds = [];
+
+      liveFleetMarkersByBus.forEach(marker => {
+        bounds.push(marker.getLatLng());
+      });
+
+      if (livePlannedRouteCoords.length > 0) {
+        livePlannedRouteCoords.forEach(coord => bounds.push(coord));
+      }
+
+      if (bounds.length > 0) {
+        liveFleetMapInstance.fitBounds(L.latLngBounds(bounds), { padding: [55, 55], maxZoom: 15 });
       }
     }
 
@@ -841,7 +1135,6 @@
 
       let liveCount = 0;
       let staleCount = 0;
-      const bounds = [];
 
       allRows.forEach(row => {
         const busNum = normalizeLiveBusNumber(row.bus_number);
@@ -885,7 +1178,6 @@
             .addTo(liveFleetLayerGroup);
 
           liveFleetMarkersByBus.set(busNum, marker);
-          bounds.push([lat, lng]);
         }
       });
 
@@ -942,8 +1234,8 @@
           : `<tr><td colspan="6" style="color:#94a3b8;">No live bus telemetry rows recorded yet.</td></tr>`;
       }
 
-      if (fitBounds && liveFleetMapInstance && bounds.length > 0) {
-        liveFleetMapInstance.fitBounds(L.latLngBounds(bounds), { padding: [55, 55], maxZoom: 14 });
+      if (fitBounds) {
+        centerLiveFleetView();
       }
     }
 
@@ -965,7 +1257,11 @@
       });
 
       populateLiveFleetBusFilter();
-      renderLiveFleetMarkers(fitBounds);
+      renderLiveFleetMarkers(false);
+      await renderLivePlannedRouteOverlay();
+      if (fitBounds) {
+        centerLiveFleetView();
+      }
     }
 
     async function cleanupLiveFleetTracking() {
@@ -981,8 +1277,12 @@
       }
       liveBusRowsByNumber.clear();
       liveFleetMarkersByBus.clear();
+      livePlannedRouteCoords = [];
       if (liveFleetLayerGroup) {
         liveFleetLayerGroup.clearLayers();
+      }
+      if (livePlannedRouteLayerGroup) {
+        livePlannedRouteLayerGroup.clearLayers();
       }
       updateLiveFleetBadge(0, 0);
     }
@@ -1021,6 +1321,7 @@
           document.getElementById("liveMapLayerToggleBtn").textContent = isLiveSatelliteView ? "Street View" : "Satellite View";
         });
 
+        livePlannedRouteLayerGroup = L.layerGroup().addTo(liveFleetMapInstance);
         liveFleetLayerGroup = L.layerGroup().addTo(liveFleetMapInstance);
       }
 
@@ -1045,6 +1346,9 @@
               }
               populateLiveFleetBusFilter();
               renderLiveFleetMarkers(false);
+              if (document.getElementById("liveShowPlannedRouteCb")?.checked) {
+                renderLivePlannedRouteOverlay();
+              }
             }
           )
           .subscribe();
