@@ -1067,6 +1067,99 @@
     </div>
   </div>
 
+  <!-- MAINTENANCE: EDIT WORK ORDER MODAL -->
+  <div id="editMaintWoModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h2 style="margin-top:0;">Edit Work Order <span id="edit_wo_ticket_label" style="color:#38bdf8;font-family:monospace;"></span></h2>
+      <input type="hidden" id="edit_wo_id" />
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="edit_wo_district">District Name *</label>
+          <input type="text" id="edit_wo_district" />
+        </div>
+        <div class="field-group">
+          <label for="edit_wo_bus">Bus Number *</label>
+          <input type="text" id="edit_wo_bus" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="edit_wo_title">Work Order Title / Issue *</label>
+        <input type="text" id="edit_wo_title" />
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="edit_wo_category">Category</label>
+          <select id="edit_wo_category">
+            <option value="General Repair">General Repair</option>
+            <option value="Preventive">Preventive Maintenance</option>
+            <option value="Engine/Drivetrain">Engine / Drivetrain</option>
+            <option value="Brakes/Tires">Brakes / Tires</option>
+            <option value="Electrical/Lights">Electrical / Stop Arm / Lights</option>
+            <option value="Body/Safety">Body / Heater / Safety</option>
+            <option value="Inspection">State / DOT Inspection</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="edit_wo_priority">Priority</label>
+          <select id="edit_wo_priority">
+            <option value="normal">Normal</option>
+            <option value="low">Low</option>
+            <option value="high">High</option>
+            <option value="critical">Critical (Hold Bus)</option>
+          </select>
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="edit_wo_status">Status</label>
+          <select id="edit_wo_status">
+            <option value="open">Open</option>
+            <option value="in_progress">In Progress</option>
+            <option value="waiting_parts">Waiting Parts</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label for="edit_wo_odo">Odometer at Service</label>
+          <input type="number" id="edit_wo_odo" min="0" />
+        </div>
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="edit_wo_mechanic">Assigned Mechanic</label>
+          <input type="text" id="edit_wo_mechanic" />
+        </div>
+        <div class="field-group">
+          <label for="edit_wo_vendor">Vendor / Supplier</label>
+          <input type="text" id="edit_wo_vendor" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="edit_wo_parts">Parts Used / Part Numbers</label>
+        <input type="text" id="edit_wo_parts" />
+      </div>
+      <div class="field-row-2">
+        <div class="field-group">
+          <label for="edit_wo_parts_cost">Parts Cost ($)</label>
+          <input type="number" id="edit_wo_parts_cost" min="0" step="0.01" />
+        </div>
+        <div class="field-group">
+          <label for="edit_wo_labor_cost">Labor Cost ($)</label>
+          <input type="number" id="edit_wo_labor_cost" min="0" step="0.01" />
+        </div>
+      </div>
+      <div class="field-group">
+        <label for="edit_wo_desc">Mechanic Notes / Description</label>
+        <textarea id="edit_wo_desc" rows="2"></textarea>
+      </div>
+      <div id="editMaintWoError" class="error"></div>
+      <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+        <button type="button" class="btn-secondary" onclick="closeEditMaintWorkOrderModal()">Cancel</button>
+        <button type="button" id="saveEditMaintWoBtn" onclick="saveEditedMaintWorkOrder()">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MAINTENANCE: DRIVER PRE-TRIP / POST-TRIP DEFECT MODAL -->
   <div id="maintDefectModal" class="modal-backdrop hidden">
     <div class="modal">
@@ -1170,7 +1263,7 @@
     let currentGroupedStopsMap = new Map();
     let lastRenderedRouteTimingState = null;
 
-    // Step 1: Two-Tier OSRM Leg Cache (Memory + sessionStorage)
+    // Two-Tier OSRM Leg Cache (Memory + sessionStorage)
     const OSRM_LEG_CACHE_PREFIX = "tt_osrm_leg_v1:";
     const osrmLegMemoryCache = new Map();
     const osrmInflightRequests = new Map();
@@ -1794,7 +1887,7 @@
         }
       });
 
-      // Step 2: Only remove markers no longer in the visible set so open popups stay intact
+      // Only remove markers no longer in the visible set so open popups stay intact
       for (const [busNum, marker] of liveFleetMarkersByBus.entries()) {
         if (!activeMarkerBuses.has(busNum)) {
           if (liveFleetLayerGroup) liveFleetLayerGroup.removeLayer(marker);
@@ -2421,9 +2514,15 @@
                   <div style="font-size:0.78rem;color:#94a3b8;">${escapeHtml(w.parts_used || "No parts listed")}</div>
                 </td>
                 <td>
-                  ${editable && w.status !== "completed"
-                    ? `<button type="button" class="btn-sm btn-success" onclick='updateMaintWorkOrderStatus(${jsStringLiteral(w.id)}, "completed")'>Close</button>`
-                    : `<span style="color:#86efac;font-size:0.82rem;">${w.status === "completed" ? "✓ Closed" : "—"}</span>`}
+                  ${editable ? `
+                    <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                      <button type="button" class="btn-sm btn-secondary" onclick='openEditMaintWorkOrderModal(${jsStringLiteral(w.id)})'>Edit</button>
+                      ${w.status !== "completed"
+                        ? `<button type="button" class="btn-sm btn-success" onclick='updateMaintWorkOrderStatus(${jsStringLiteral(w.id)}, "completed")'>Close</button>`
+                        : ""}
+                      <button type="button" class="btn-sm btn-danger" onclick='deleteMaintWorkOrder(${jsStringLiteral(w.id)}, ${jsStringLiteral(w.ticket_number)})'>Delete</button>
+                    </div>
+                  ` : `<span style="color:#86efac;font-size:0.82rem;">${w.status === "completed" ? "✓ Closed" : "View Only"}</span>`}
                 </td>
               </tr>
             `;
@@ -2799,6 +2898,118 @@
         document.getElementById("maintStatus").textContent = "Failed to update work order: " + error.message;
         return;
       }
+      await loadMaintenanceData();
+    }
+
+    function openEditMaintWorkOrderModal(woId) {
+      if (!canEditMaintenance()) return;
+      const w = maintWorkOrders.find(item => String(item.id) === String(woId));
+      if (!w) return;
+
+      document.getElementById("edit_wo_id").value = w.id;
+      document.getElementById("edit_wo_ticket_label").textContent = w.ticket_number ? `#${w.ticket_number}` : "";
+      document.getElementById("edit_wo_district").value = w.district_name || "Macon R-1";
+      document.getElementById("edit_wo_bus").value = w.bus_number || "";
+      document.getElementById("edit_wo_title").value = w.title || "";
+      document.getElementById("edit_wo_category").value = w.category || "General Repair";
+      document.getElementById("edit_wo_priority").value = w.priority || "normal";
+      document.getElementById("edit_wo_status").value = w.status || "open";
+      document.getElementById("edit_wo_odo").value = w.odometer_at_service != null ? String(w.odometer_at_service) : "";
+      document.getElementById("edit_wo_mechanic").value = w.assigned_mechanic || "";
+      document.getElementById("edit_wo_vendor").value = w.vendor_name || "In-House (Macon Shop)";
+      document.getElementById("edit_wo_parts").value = w.parts_used || "";
+      document.getElementById("edit_wo_parts_cost").value = Number(w.parts_cost || 0).toFixed(2);
+      document.getElementById("edit_wo_labor_cost").value = Number(w.labor_cost || 0).toFixed(2);
+      document.getElementById("edit_wo_desc").value = w.description || "";
+      document.getElementById("editMaintWoError").textContent = "";
+      document.getElementById("editMaintWoModal").classList.remove("hidden");
+    }
+
+    function closeEditMaintWorkOrderModal() {
+      document.getElementById("editMaintWoModal").classList.add("hidden");
+    }
+
+    async function saveEditedMaintWorkOrder() {
+      if (!canEditMaintenance()) return;
+      const errEl = document.getElementById("editMaintWoError");
+      const btn = document.getElementById("saveEditMaintWoBtn");
+      errEl.textContent = "";
+
+      const woId = document.getElementById("edit_wo_id").value;
+      const district_name = document.getElementById("edit_wo_district").value.trim();
+      const bus_number = normalizeLiveBusNumber(document.getElementById("edit_wo_bus").value);
+      const title = document.getElementById("edit_wo_title").value.trim();
+      const category = document.getElementById("edit_wo_category").value;
+      const priority = document.getElementById("edit_wo_priority").value;
+      const status = document.getElementById("edit_wo_status").value;
+      const odoRaw = document.getElementById("edit_wo_odo").value.trim();
+      const odometer_at_service = odoRaw !== "" ? Math.max(0, Number(odoRaw)) : null;
+      const assigned_mechanic = document.getElementById("edit_wo_mechanic").value.trim() || null;
+      const vendor_name = document.getElementById("edit_wo_vendor").value.trim() || "In-House (Macon Shop)";
+      const parts_used = document.getElementById("edit_wo_parts").value.trim() || null;
+      const parts_cost = Math.max(0, Number(document.getElementById("edit_wo_parts_cost").value) || 0);
+      const labor_cost = Math.max(0, Number(document.getElementById("edit_wo_labor_cost").value) || 0);
+      const description = document.getElementById("edit_wo_desc").value.trim() || null;
+
+      if (!woId || !district_name || !bus_number || !title) {
+        errEl.textContent = "District Name, Bus Number, and Work Order Title are required.";
+        return;
+      }
+
+      const patch = {
+        district_name,
+        bus_number,
+        title,
+        category,
+        priority,
+        status,
+        odometer_at_service,
+        assigned_mechanic,
+        vendor_name,
+        parts_used,
+        parts_cost,
+        labor_cost,
+        description,
+        completed_at: status === "completed" ? new Date().toISOString() : null
+      };
+
+      btn.disabled = true;
+      const { data, error } = await sb
+        .from("maintenance_work_orders")
+        .update(patch)
+        .eq("id", woId)
+        .select("id")
+        .single();
+      btn.disabled = false;
+
+      if (error || !data) {
+        errEl.textContent = "Failed to update work order: " + (error?.message || "No row updated (check RLS UPDATE policy).");
+        return;
+      }
+
+      closeEditMaintWorkOrderModal();
+      await loadMaintenanceData();
+    }
+
+    async function deleteMaintWorkOrder(woId, ticketNumber = "") {
+      if (!canEditMaintenance()) return;
+      const label = ticketNumber ? `work order ${ticketNumber}` : "this work order";
+      if (!confirm(`Permanently delete ${label}? This cannot be undone.`)) return;
+
+      const statusEl = document.getElementById("maintStatus");
+      const { data, error } = await sb
+        .from("maintenance_work_orders")
+        .delete()
+        .eq("id", woId)
+        .select("id");
+
+      if (error || !data || data.length === 0) {
+        if (statusEl) {
+          statusEl.textContent = "Failed to delete work order: " + (error?.message || "Blocked by RLS DELETE policy or already removed.");
+        }
+        return;
+      }
+
       await loadMaintenanceData();
     }
 
@@ -3449,6 +3660,7 @@
       selectedLabelStudentIds.clear();
       lastRenderedRouteTimingState = null;
       document.getElementById("passwordModal").classList.add("hidden");
+      document.getElementById("editMaintWoModal").classList.add("hidden");
       allStudents = [];
       allScans = [];
       districtStaffList = [];
@@ -5076,12 +5288,11 @@
 
         if (!ptB.isWaypoint && !ptB.isTurnaroundNudge && ptB.key) {
           const etaText = formatClockTimeFromStart(startTimeStr, elapsedSeconds);
-          const legText = `+${formatDurationShort(accumLegDriveSec)}`;
           etaByStopKey.set(ptB.key, { etaText, legSeconds: accumLegDriveSec });
           scheduleRows.push({
             ...ptB,
             etaText,
-            legText
+            legText: `+${formatDurationShort(accumLegDriveSec)}`
           });
 
           if (ptB.pointType === "student") {
@@ -5094,216 +5305,36 @@
       return { etaByStopKey, scheduleRows, totalSeconds: elapsedSeconds };
     }
 
-    async function drawRoadRouteAndComputeEtas(stopsWithCoords, options = {}) {
-      const {
-        editable = false,
-        orderedPoints = stopsWithCoords,
-        onLineDragEnd = null,
-        startTimeStr = "06:45",
-        dwellSec = 30
-      } = options;
-
-      if (stopsWithCoords.length === 0) {
-        return { etaByStopKey: new Map(), scheduleRows: [], totalSeconds: 0, routedPoints: [], legResults: [] };
-      }
-
-      if (stopsWithCoords.length === 1) {
-        const { etaByStopKey, scheduleRows } = computeEtasFromCachedLegs(stopsWithCoords, [], startTimeStr, dwellSec);
-        return { etaByStopKey, scheduleRows, totalSeconds: 0, routedPoints: stopsWithCoords, legResults: [] };
-      }
-
-      const routedPoints = buildTurnaroundForcedWaypoints(stopsWithCoords);
-      const legResults = await fetchAllOsrmLegsParallel(routedPoints);
-
-      let polyline = null;
-      let usedRoadRouting = false;
-      const combinedLatLngs = [];
-      const legSegments = [];
-
-      for (let i = 0; i < routedPoints.length - 1; i++) {
-        const ptA = routedPoints[i];
-        const ptB = routedPoints[i + 1];
-        const legResult = legResults[i];
-
-        const legCoords = (legResult && legResult.coords.length > 0)
-          ? legResult.coords
-          : [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
-
-        legSegments.push({
-          fromPoint: ptA,
-          toPoint: ptB,
-          coords: legCoords
-        });
-
-        if (legResult && legResult.coords.length > 0) {
-          usedRoadRouting = true;
-          const coordsCopy = [...legResult.coords];
-          if (combinedLatLngs.length > 0) coordsCopy.shift();
-          combinedLatLngs.push(...coordsCopy);
-        } else {
-          if (combinedLatLngs.length === 0) {
-            combinedLatLngs.push([ptA.lat, ptA.lng]);
-          }
-          combinedLatLngs.push([ptB.lat, ptB.lng]);
-        }
-      }
-
-      const { etaByStopKey, scheduleRows, totalSeconds } = computeEtasFromCachedLegs(
-        routedPoints,
-        legResults,
-        startTimeStr,
-        dwellSec
-      );
-
-      if (combinedLatLngs.length >= 2) {
-        polyline = L.polyline(combinedLatLngs, {
-          renderer: routeCanvasRenderer,
-          color: usedRoadRouting ? "#38bdf8" : "#f59e0b",
-          weight: usedRoadRouting ? 5 : 4,
-          dashArray: usedRoadRouting ? null : "6,6",
-          opacity: 0.9
-        }).addTo(routeLayerGroup);
-      }
-
-      for (let i = 0; i < stopsWithCoords.length; i++) {
-        const pt = stopsWithCoords[i];
-        if (pt.pointType === "turnaround") {
-          const neighbor = stopsWithCoords[i - 1] || stopsWithCoords[i + 1];
-          if (neighbor) {
-            L.polyline(
-              [
-                [neighbor.lat, neighbor.lng],
-                [pt.lat, pt.lng]
-              ],
-              { renderer: routeCanvasRenderer, color: "#f59e0b", weight: 3, dashArray: "5,6", opacity: 0.85 }
-            ).addTo(routeLayerGroup);
-          }
-        }
-      }
-
-      if (!usedRoadRouting && routeMapInstance) {
-        const summaryEl = document.getElementById("mapSummary");
-        if (summaryEl && summaryEl.textContent && !summaryEl.textContent.includes("off-road")) {
-          summaryEl.textContent += " (Note: A point may be off-road for OSRM street snapping—showing direct line.)";
-        }
-      }
-
-      if (polyline && editable && typeof onLineDragEnd === "function" && routeMapInstance) {
-        polyline.on("mousedown", (ev) => {
-          L.DomEvent.stop(ev);
-          if (ev.originalEvent && ev.originalEvent.button !== 0) return;
-
-          const startLatLng = ev.latlng;
-          const insertOrder = findInsertOrderOnRoute(startLatLng, orderedPoints, legSegments);
-
-          routeMapInstance.dragging.disable();
-          const mapContainer = routeMapInstance.getContainer();
-          const prevCursor = mapContainer.style.cursor;
-          mapContainer.style.cursor = "grabbing";
-
-          const dragIcon = L.divIcon({
-            className: "",
-            html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;"><div class="via-pin" style="transform:scale(1.25);"></div></div>`,
-            iconSize: [18, 18],
-            iconAnchor: [9, 9]
-          });
-
-          const previewMarker = L.marker(startLatLng, {
-            icon: dragIcon,
-            interactive: false,
-            zIndexOffset: 500
-          }).addTo(routeLayerGroup);
-
-          const previewLine = L.polyline(
-            orderedPoints.map(pt => [pt.lat, pt.lng]),
-            { renderer: routeCanvasRenderer, color: "#f59e0b", weight: 4, dashArray: "6,6", opacity: 0.9, interactive: false }
-          ).addTo(routeLayerGroup);
-
-          const getPreviewCoords = (currentPt) => {
-            const merged = [
-              ...orderedPoints.map(pt => ({ lat: pt.lat, lng: pt.lng, order: Number(pt.order ?? 0) })),
-              { lat: currentPt.lat, lng: currentPt.lng, order: insertOrder }
-            ].sort((a, b) => a.order - b.order);
-            return merged.map(pt => [pt.lat, pt.lng]);
-          };
-
-          let latestLatLng = startLatLng;
-          previewLine.setLatLngs(getPreviewCoords(latestLatLng));
-
-          let finished = false;
-          const handleMouseMove = (moveEv) => {
-            latestLatLng = moveEv.latlng;
-            previewMarker.setLatLng(latestLatLng);
-            previewLine.setLatLngs(getPreviewCoords(latestLatLng));
-          };
-
-          const cleanupAndFinish = async () => {
-            if (finished) return;
-            finished = true;
-
-            routeMapInstance.off("mousemove", handleMouseMove);
-            routeMapInstance.off("mouseup", handleMouseUp);
-            document.removeEventListener("mouseup", handleDocMouseUp);
-            mapContainer.style.cursor = prevCursor;
-            routeMapInstance.dragging.enable();
-
-            routeLayerGroup.removeLayer(previewMarker);
-            routeLayerGroup.removeLayer(previewLine);
-
-            await onLineDragEnd(latestLatLng, insertOrder);
-          };
-
-          const handleMouseUp = async (upEv) => {
-            if (upEv && upEv.latlng) latestLatLng = upEv.latlng;
-            await cleanupAndFinish();
-          };
-
-          const handleDocMouseUp = async () => {
-            await cleanupAndFinish();
-          };
-
-          routeMapInstance.on("mousemove", handleMouseMove);
-          routeMapInstance.on("mouseup", handleMouseUp);
-          document.addEventListener("mouseup", handleDocMouseUp, { once: true });
-        });
-      }
-
-      return { etaByStopKey, scheduleRows, totalSeconds, routedPoints, legResults };
-    }
-
-    async function renderRouteMap(renderOptions = {}) {
+    async function renderRouteMap(options = {}) {
       if (!routeMapInstance || !routeLayerGroup) return;
-      const { skipFitBounds = false, reopenGroupKey = null } = renderOptions;
+      const { skipFitBounds = false, reopenGroupKey = null } = options;
       routeLayerGroup.clearLayers();
+      currentGroupedStopsMap.clear();
       lastRenderedRouteTimingState = null;
 
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
+      const startTime = document.getElementById("routeStartTime").value || (period === "PM" ? "15:15" : "06:45");
+      const dwellSec = Math.max(0, Number(document.getElementById("stopDwellSec").value) || 0);
       const isPm = period === "PM";
       const editable = canEditRoutes();
-      const startTimeStr = document.getElementById("routeStartTime").value || (isPm ? "15:15" : "06:45");
-      const dwellSec = Math.max(0, Number(document.getElementById("stopDwellSec").value) || 0);
+      const waypoints = selectedBus ? loadRouteWaypoints(selectedBus, period) : [];
 
-      const saveBtn = document.getElementById("saveRouteBtn");
-      if (saveBtn) {
-        saveBtn.classList.toggle("hidden", !editable);
-        saveBtn.disabled = !editable || !selectedBus;
-      }
+      document.getElementById("clearWaypointsBtn").disabled = !editable || !selectedBus || waypoints.length === 0;
+      document.getElementById("saveRouteBtn").disabled = !editable || !selectedBus;
 
-      const clearWpBtn = document.getElementById("clearWaypointsBtn");
-      if (clearWpBtn) {
-        const hasWaypoints = selectedBus ? loadRouteWaypoints(selectedBus, period).length > 0 : false;
-        clearWpBtn.classList.toggle("hidden", !editable);
-        clearWpBtn.disabled = !editable || !selectedBus || !hasWaypoints;
+      if (!selectedBus) {
+        document.getElementById("mapSummary").textContent = "Select a bus to view or edit stops on the map.";
+        renderRouteScheduleTable("", period, [], 0);
+        return;
       }
 
       const busRiders = allStudents.filter(s => {
         const busList = parseBusList(isPm ? s.pm_route : s.am_route);
-        return selectedBus && busList.includes(selectedBus);
+        return busList.includes(selectedBus);
       });
 
       const stopGroupsMap = new Map();
-
       busRiders.forEach(s => {
         const lat = isPm ? s.pm_lat : s.am_lat;
         const lng = isPm ? s.pm_lng : s.am_lng;
@@ -5358,217 +5389,265 @@
         });
       });
 
-      currentGroupedStopsMap = stopGroupsMap;
       const groupedStops = Array.from(stopGroupsMap.values()).sort(comparePointsByOrder);
-      const waypoints = loadRouteWaypoints(selectedBus, period);
+      groupedStops.forEach(g => currentGroupedStopsMap.set(g.key, g));
+
       const orderedPoints = [
         ...groupedStops,
         ...waypoints.map(wp => ({ ...wp, isWaypoint: true }))
       ].sort(comparePointsByOrder);
 
-      const studentStopCount = groupedStops.filter(g => g.pointType === "student").length;
-      const riderCount = groupedStops
-        .filter(g => g.pointType === "student")
-        .reduce((acc, g) => acc + g.students.length, 0);
+      const bounds = [];
+      const legSegments = [];
+      let usedRoadRouting = false;
+      let etaByStopKey = new Map();
+      let scheduleRows = [];
+      let totalRouteSeconds = 0;
 
-      if (!selectedBus) {
-        document.getElementById("mapSummary").textContent = "No buses found in student roster.";
-        renderRouteScheduleTable("", period, [], 0);
-        return;
+      if (orderedPoints.length > 1) {
+        const routedPoints = buildTurnaroundForcedWaypoints(orderedPoints);
+        const legResults = await fetchAllOsrmLegsParallel(routedPoints);
+
+        const computed = computeEtasFromCachedLegs(routedPoints, legResults, startTime, dwellSec);
+        etaByStopKey = computed.etaByStopKey;
+        scheduleRows = computed.scheduleRows;
+        totalRouteSeconds = computed.totalSeconds;
+
+        const combinedLatLngs = [];
+
+        for (let i = 0; i < routedPoints.length - 1; i++) {
+          const ptA = routedPoints[i];
+          const ptB = routedPoints[i + 1];
+          const legResult = legResults[i];
+          let segCoords;
+
+          if (legResult && legResult.coords.length > 0) {
+            usedRoadRouting = true;
+            segCoords = legResult.coords;
+          } else {
+            segCoords = [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
+          }
+
+          legSegments.push({ fromPoint: ptA, toPoint: ptB, coords: segCoords });
+
+          const coordsCopy = [...segCoords];
+          if (combinedLatLngs.length > 0) coordsCopy.shift();
+          combinedLatLngs.push(...coordsCopy);
+        }
+
+        if (combinedLatLngs.length > 0) {
+          L.polyline(combinedLatLngs, {
+            renderer: routeCanvasRenderer,
+            color: "#38bdf8",
+            weight: 6,
+            dashArray: usedRoadRouting ? null : "6,6",
+            opacity: 0.9,
+            interactive: editable
+          })
+            .on("click", (e) => {
+              if (!editable) return;
+              L.DomEvent.stopPropagation(e);
+              const insertOrder = findInsertOrderOnRoute(e.latlng, orderedPoints, legSegments);
+              const newWp = {
+                id: `wp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                order: insertOrder,
+                lat: Number(e.latlng.lat.toFixed(6)),
+                lng: Number(e.latlng.lng.toFixed(6))
+              };
+              const updated = [...waypoints, newWp];
+              saveRouteWaypoints(selectedBus, period, updated);
+              renderRouteMap({ skipFitBounds: true });
+              document.getElementById("mapSummary").textContent =
+                `Added route bend point at ${newWp.lat}, ${newWp.lng}. Drag it to snap the road line.`;
+            })
+            .addTo(routeLayerGroup);
+
+          combinedLatLngs.forEach(c => bounds.push(c));
+        }
+      } else if (orderedPoints.length === 1) {
+        const onlyPt = orderedPoints[0];
+        if (!onlyPt.isWaypoint && onlyPt.key) {
+          const startEta = formatClockTimeFromStart(startTime, 0);
+          etaByStopKey.set(onlyPt.key, { etaText: startEta, legSeconds: 0 });
+          scheduleRows.push({ ...onlyPt, etaText: startEta, legText: "Start" });
+        }
       }
 
-      document.getElementById("mapSummary").textContent =
-        `Bus ${selectedBus} (${period}): ${studentStopCount} stop(s), ${waypoints.length} adjustment point(s), ${riderCount} rider(s) plotted.` +
-        (editable ? " Click map to drop a stop, drag the route line to bend it, or drag any pin." : " (Read-only view)");
+      renderRouteScheduleTable(selectedBus, period, scheduleRows, totalRouteSeconds);
 
-      const { etaByStopKey, scheduleRows, totalSeconds, routedPoints, legResults } = await drawRoadRouteAndComputeEtas(
-        orderedPoints,
-        {
-          editable,
-          orderedPoints,
-          startTimeStr,
-          dwellSec,
-          onLineDragEnd: async (newLatLng, insertOrder) => {
-            const newWp = {
-              id: `wp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              lat: Number(newLatLng.lat.toFixed(6)),
-              lng: Number(newLatLng.lng.toFixed(6)),
-              order: insertOrder
-            };
-            const updated = [...loadRouteWaypoints(selectedBus, period), newWp];
-            saveRouteWaypoints(selectedBus, period, updated);
-            await renderRouteMap({ skipFitBounds: true });
-            document.getElementById("mapSummary").textContent =
-              `Added route adjustment point at ${newWp.lat}, ${newWp.lng} (snapped to road).`;
-          }
-        }
-      );
+      waypoints.forEach((wp) => {
+        const wpLatLng = L.latLng(wp.lat, wp.lng);
+        bounds.push(wpLatLng);
 
-      lastRenderedRouteTimingState = {
-        bus: selectedBus,
-        period,
-        routedPoints,
-        legResults,
-        stopCount: studentStopCount,
-        waypointCount: waypoints.length,
-        riderCount
-      };
-      renderRouteScheduleTable(selectedBus, period, scheduleRows, totalSeconds);
+        const wpIcon = L.divIcon({
+          className: "",
+          html: `<div class="via-pin" title="Drag to adjust route line"></div>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7]
+        });
 
-      const numberedStops = groupedStops.filter(st =>
+        const wpMarker = L.marker(wpLatLng, {
+          icon: wpIcon,
+          draggable: editable,
+          interactive: true,
+          zIndexOffset: 500
+        }).addTo(routeLayerGroup);
+
+        wpMarker.bindPopup(`
+          <strong>Route Adjustment Point</strong><br>
+          ${Number(wp.lat).toFixed(5)}, ${Number(wp.lng).toFixed(5)}<br>
+          ${editable ? `<button type="button" class="btn-sm btn-danger" style="margin-top:0.4rem;" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button>` : ""}
+        `);
+
+        wpMarker.on("dragend", async (ev) => {
+          const pos = ev.target.getLatLng();
+          const updated = loadRouteWaypoints(selectedBus, period).map(item =>
+            item.id === wp.id
+              ? { ...item, lat: Number(pos.lat.toFixed(6)), lng: Number(pos.lng.toFixed(6)) }
+              : item
+          );
+          saveRouteWaypoints(selectedBus, period, updated);
+          await renderRouteMap({ skipFitBounds: true });
+          document.getElementById("mapSummary").textContent =
+            `Updated route adjustment point to ${Number(pos.lat).toFixed(5)}, ${Number(pos.lng).toFixed(5)}.`;
+        });
+      });
+
+      const numberedStopsList = groupedStops.filter(st =>
         st.pointType !== "start" &&
         st.pointType !== "end" &&
         Number.isFinite(Number(st.order)) &&
         Number(st.order) < 997
       );
 
-      const bounds = [];
-      let reopenedMarker = null;
+      let markerToReopen = null;
 
-      groupedStops.forEach(stop => {
-        bounds.push([stop.lat, stop.lng]);
+      groupedStops.forEach((stop) => {
+        const stopLatLng = L.latLng(stop.lat, stop.lng);
+        bounds.push(stopLatLng);
 
-        const bgColor = stop.pointType === "start" ? "#059669" :
-                        stop.pointType === "turnaround" ? "#d97706" :
-                        stop.pointType === "end" ? "#dc2626" : "#2563eb";
-        const pinTitle = stop.pointType === "start" ? "Start Point" :
-                         stop.pointType === "turnaround" ? `Turnaround (${stop.orderLabel})` :
-                         stop.pointType === "end" ? "End Point" :
-                         `Stop ${stop.orderLabel}`;
+        const pinBg =
+          stop.pointType === "start" ? "#059669" :
+          stop.pointType === "turnaround" ? "#d97706" :
+          stop.pointType === "end" ? "#7c3aed" :
+          "#2563eb";
 
         const icon = L.divIcon({
           className: "",
-          html: `<div class="stop-pin" style="background:${bgColor};" title="${escapeHtml(pinTitle)}">${escapeHtml(stop.orderLabel)}</div>`,
+          html: `<div class="stop-pin" style="background:${escapeHtml(pinBg)};">${escapeHtml(stop.orderLabel)}</div>`,
           iconSize: [26, 26],
           iconAnchor: [13, 13]
         });
 
-        const marker = L.marker([stop.lat, stop.lng], {
+        const marker = L.marker(stopLatLng, {
           icon,
-          draggable: editable
+          draggable: editable,
+          interactive: true,
+          zIndexOffset: 1000
         }).addTo(routeLayerGroup);
 
         if (reopenGroupKey && stop.key === reopenGroupKey) {
-          reopenedMarker = marker;
+          markerToReopen = marker;
         }
 
         const etaInfo = etaByStopKey.get(stop.key);
         const etaLine = etaInfo
-          ? `<div style="margin:0.25rem 0;"><strong>Est. ${isPm ? "Drop-Off" : "Pickup"}:</strong> <span style="color:#0284c7;font-weight:700;">${escapeHtml(etaInfo.etaText)}</span></div>`
+          ? `<strong>Est. ${period === "PM" ? "Arrival" : "Pickup"}:</strong> <span style="color:#0284c7;font-weight:700;">${escapeHtml(etaInfo.etaText)}</span><br>`
           : "";
 
-        const riderListHtml = stop.pointType !== "student"
-          ? `<div style="color:#475569;font-style:italic;">Route marker (${escapeHtml(pinTitle)})</div>`
-          : stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>");
+        const headingText =
+          stop.pointType === "start" ? "Start Point (S)" :
+          stop.pointType === "turnaround" ? `Turnaround (${escapeHtml(stop.orderLabel)})` :
+          stop.pointType === "end" ? "End Point (E)" :
+          `Stop ${escapeHtml(stop.orderLabel)}`;
 
-        const numIdx = numberedStops.findIndex(ns => ns.key === stop.key);
+        const riderSectionHtml = stop.pointType === "student"
+          ? `<strong>Riders (${stop.students.length}):</strong><br>${stop.students.map(st => `&bull; ${escapeHtml(st.name)}`).join("<br>")}`
+          : `<span style="color:#64748b;">Route marker</span>`;
+
+        const numIdx = numberedStopsList.findIndex(st => st.key === stop.key);
         const canMoveUp = editable && numIdx > 0;
-        const canMoveDown = editable && numIdx !== -1 && numIdx < numberedStops.length - 1;
+        const canMoveDown = editable && numIdx !== -1 && numIdx < numberedStopsList.length - 1;
+        const orderControlsHtml = (canMoveUp || canMoveDown)
+          ? `<div style="display:flex;gap:0.35rem;margin-top:0.4rem;">
+              ${canMoveUp ? `<button type="button" class="btn-sm btn-secondary" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "up")'>↑ Move Up</button>` : ""}
+              ${canMoveDown ? `<button type="button" class="btn-sm btn-secondary" onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "down")'>↓ Move Down</button>` : ""}
+            </div>`
+          : "";
 
-        const reorderControlsHtml = (editable && numIdx !== -1) ? `
-          <div style="margin-top:0.5rem;display:flex;gap:0.35rem;align-items:center;">
-            <button type="button" class="btn-sm btn-secondary" ${canMoveUp ? "" : "disabled"} onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "up")'>↑ Move Up</button>
-            <button type="button" class="btn-sm btn-secondary" ${canMoveDown ? "" : "disabled"} onclick='shiftStopOrder(${jsStringLiteral(stop.key)}, "down")'>↓ Move Down</button>
-          </div>
-        ` : "";
-
-        const actionsHtml = editable ? `
-          ${reorderControlsHtml}
-          <div style="margin-top:0.45rem;display:flex;gap:0.4rem;">
-            <button type="button" class="btn-sm" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>Edit Stop / Riders</button>
-            <button type="button" class="btn-sm btn-danger" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>Remove</button>
-          </div>
-        ` : "";
+        const actionsHtml = editable
+          ? `${orderControlsHtml}
+             <div style="display:flex;gap:0.4rem;margin-top:0.45rem;">
+               <button type="button" class="btn-sm" onclick='openEditStopGroup(${jsStringLiteral(stop.key)})'>Edit Stop</button>
+               <button type="button" class="btn-sm btn-danger" onclick='removeStopGroup(${jsStringLiteral(stop.key)})'>Remove</button>
+             </div>`
+          : "";
 
         marker.bindPopup(`
-          <strong>Bus ${escapeHtml(selectedBus)} (${escapeHtml(period)}) — ${escapeHtml(pinTitle)}</strong><br>
+          <strong>${headingText}</strong><br>
           ${etaLine}
-          <span style="color:#475569;">${escapeHtml(stop.address)}</span>
-          <hr style="margin:0.4rem 0;border:0;border-top:1px solid #cbd5e1;">
-          ${riderListHtml}
+          ${escapeHtml(stop.address)}<br><br>
+          ${riderSectionHtml}
           ${actionsHtml}
         `);
 
-        if (editable) {
-          marker.on("dragend", async (ev) => {
-            const newLat = Number(ev.target.getLatLng().lat.toFixed(6));
-            const newLng = Number(ev.target.getLatLng().lng.toFixed(6));
-            const ids = stop.students.map(st => st.id);
-            const idSet = new Set(ids.map(id => String(id)));
+        marker.on("dragend", async (ev) => {
+          const newLat = Number(ev.target.getLatLng().lat.toFixed(6));
+          const newLng = Number(ev.target.getLatLng().lng.toFixed(6));
+          const studentIds = stop.students.map(st => st.id);
+          const studentIdSet = new Set(studentIds.map(id => String(id)));
 
-            const patch = isPm
-              ? { pm_lat: newLat, pm_lng: newLng, updated_at: new Date().toISOString() }
-              : { am_lat: newLat, am_lng: newLng, updated_at: new Date().toISOString() };
+          const patch = isPm
+            ? { pm_lat: newLat, pm_lng: newLng, updated_at: new Date().toISOString() }
+            : { am_lat: newLat, am_lng: newLng, updated_at: new Date().toISOString() };
 
-            const { error } = await sb
-              .from("students")
-              .update(patch)
-              .eq("district_id", currentDistrict.id)
-              .in("id", ids);
-
-            if (error) {
-              document.getElementById("mapSummary").textContent = "Failed to move stop: " + error.message;
-              await renderRouteMap({ skipFitBounds: true });
-              return;
-            }
-
+          try {
+            await verifiedStudentUpdate(studentIds, patch, `Move ${headingText}`);
             allStudents.forEach(item => {
-              if (idSet.has(String(item.id))) Object.assign(item, patch);
+              if (studentIdSet.has(String(item.id))) Object.assign(item, patch);
             });
-
             renderStudents();
-            await renderRouteMap({ skipFitBounds: true });
+            await renderRouteMap({ skipFitBounds: true, reopenGroupKey: stop.key });
             document.getElementById("mapSummary").textContent =
-              `Moved ${pinTitle} to ${newLat}, ${newLng} (snapped to road).`;
-          });
-        }
-      });
-
-      waypoints.forEach(wp => {
-        bounds.push([wp.lat, wp.lng]);
-        const wpIcon = L.divIcon({
-          className: "",
-          html: `<div style="width:18px;height:18px;display:flex;align-items:center;justify-content:center;" title="Route adjustment point (drag to bend, click to remove)"><div class="via-pin"></div></div>`,
-          iconSize: [18, 18],
-          iconAnchor: [9, 9]
+              `Moved ${headingText} to ${newLat}, ${newLng} (${studentIds.length} rider(s) updated).`;
+          } catch (err) {
+            document.getElementById("mapSummary").textContent = "Failed to move stop: " + (err?.message || String(err));
+            await renderRouteMap({ skipFitBounds: true });
+          }
         });
-
-        const wpMarker = L.marker([wp.lat, wp.lng], {
-          icon: wpIcon,
-          draggable: editable
-        }).addTo(routeLayerGroup);
-
-        wpMarker.bindPopup(`
-          <strong>Route Adjustment Point</strong><br>
-          <span style="color:#475569;">Drag to reshape road path</span>
-          ${editable ? `<div style="margin-top:0.45rem;"><button type="button" class="btn-sm btn-danger" onclick='removeRouteWaypoint(${jsStringLiteral(wp.id)})'>Remove Point</button></div>` : ""}
-        `);
-
-        if (editable) {
-          wpMarker.on("dragend", async (ev) => {
-            const newLat = Number(ev.target.getLatLng().lat.toFixed(6));
-            const newLng = Number(ev.target.getLatLng().lng.toFixed(6));
-            const updated = loadRouteWaypoints(selectedBus, period).map(item =>
-              item.id === wp.id ? { ...item, lat: newLat, lng: newLng } : item
-            );
-            saveRouteWaypoints(selectedBus, period, updated);
-            await renderRouteMap({ skipFitBounds: true });
-            document.getElementById("mapSummary").textContent =
-              `Updated route adjustment point to ${newLat}, ${newLng}.`;
-          });
-        }
       });
 
-      if (bounds.length > 0 && !skipFitBounds) {
-        routeMapInstance.fitBounds(L.latLngBounds(bounds), { padding: [45, 45], maxZoom: 15 });
+      const studentStopCount = groupedStops.filter(g => g.pointType === "student").length;
+      const totalRiders = groupedStops
+        .filter(g => g.pointType === "student")
+        .reduce((sum, g) => sum + g.students.length, 0);
+
+      lastRenderedRouteTimingState = {
+        bus: selectedBus,
+        period,
+        routedPoints: buildTurnaroundForcedWaypoints(orderedPoints),
+        legResults: orderedPoints.length > 1 ? await fetchAllOsrmLegsParallel(buildTurnaroundForcedWaypoints(orderedPoints)) : [],
+        stopCount: studentStopCount,
+        waypointCount: waypoints.length,
+        riderCount: totalRiders
+      };
+
+      const finishEta = scheduleRows.length > 0 ? scheduleRows[scheduleRows.length - 1].etaText : "";
+      const timingSummary = finishEta
+        ? ` — Est. finish: ${finishEta} (${formatDurationShort(totalRouteSeconds)})`
+        : "";
+
+      document.getElementById("mapSummary").textContent =
+        `Bus ${selectedBus} (${period}): ${studentStopCount} stop(s), ` +
+        `${waypoints.length} adjustment point(s), ${totalRiders} rider(s)` +
+        `${timingSummary}${usedRoadRouting ? " (snapped to roads)" : ""}.`;
+
+      if (markerToReopen) {
+        markerToReopen.openPopup();
       }
 
-      if (reopenedMarker) {
-        setTimeout(() => {
-          if (routeLayerGroup && routeLayerGroup.hasLayer(reopenedMarker)) {
-            reopenedMarker.openPopup();
-          }
-        }, 50);
+      if (!skipFitBounds && bounds.length > 0) {
+        routeMapInstance.fitBounds(L.latLngBounds(bounds), { padding: [45, 45], maxZoom: 15 });
       }
     }
 
