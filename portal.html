@@ -74,6 +74,11 @@
       color: #0f172a;
       cursor: pointer;
     }
+    .live-bus-pin.is-inactive {
+      background: #64748b;
+      color: #f8fafc;
+      box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.35), 0 4px 10px rgba(0,0,0,0.55);
+    }
     .live-route-control {
       display: inline-flex;
       align-items: center;
@@ -498,6 +503,7 @@
             <div style="display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center;">
               <select id="liveFleetBusFilter" onchange="onLiveFleetBusChange()">
                 <option value="">All Active Buses</option>
+                <option value="ALL">All Buses</option>
               </select>
               <div class="live-route-control" title="Overlay planned road route line(s) colored by bus number using the active AM/PM shift from the tablet app">
                 <label for="liveShowPlannedRouteCb">
@@ -819,10 +825,12 @@
       return appPeriod || fallbackPeriod;
     }
 
-    function createLiveBusIcon(busNum) {
+    function createLiveBusIcon(busNum, isLive = true) {
+      const statusTitle = isLive ? `Bus ${escapeHtml(busNum)} Live GPS` : `Bus ${escapeHtml(busNum)} Last Known GPS (Inactive)`;
+      const inactiveClass = isLive ? "" : " is-inactive";
       return L.divIcon({
         className: "",
-        html: `<div class="live-bus-pin" title="Bus ${escapeHtml(busNum)} Live GPS">🚌${escapeHtml(busNum)}</div>`,
+        html: `<div class="live-bus-pin${inactiveClass}" title="${statusTitle}">🚌${escapeHtml(busNum)}</div>`,
         iconSize: [40, 40],
         iconAnchor: [20, 20]
       });
@@ -837,6 +845,15 @@
       const ageMs = updatedMs ? (Date.now() - updatedMs) : Infinity;
       if (ageMs <= LIVE_BUS_STALE_MS) return { status: "live", ageMs, updatedMs };
       return { status: "stale", ageMs, updatedMs };
+    }
+
+    function getAllKnownDistrictBuses() {
+      const busSet = new Set(liveBusRowsByNumber.keys());
+      allStudents.forEach(s => {
+        [...parseBusList(s.am_route), ...parseBusList(s.pm_route)].forEach(b => busSet.add(b));
+      });
+      return Array.from(busSet)
+        .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
     }
 
     function updateLiveFleetBadge(liveCount, staleCount) {
@@ -860,28 +877,26 @@
       const filterEl = document.getElementById("liveFleetBusFilter");
       if (!filterEl) return;
       const prevVal = filterEl.value;
-      const busSet = new Set(liveBusRowsByNumber.keys());
-      allStudents.forEach(s => {
-        [...parseBusList(s.am_route), ...parseBusList(s.pm_route)].forEach(b => busSet.add(b));
-      });
+      const buses = getAllKnownDistrictBuses();
+      const activeCount = Array.from(liveBusRowsByNumber.values())
+        .filter(r => getLiveRowFreshness(r).status === "live").length;
 
-      const buses = Array.from(busSet)
-        .sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
+      filterEl.innerHTML =
+        `<option value="">All Active Buses (${activeCount})</option>` +
+        `<option value="ALL">All Buses (${buses.length})</option>` +
+        buses
+          .map(b => `<option value="${escapeHtml(b)}">Bus ${escapeHtml(b)}</option>`)
+          .join("");
 
-      filterEl.innerHTML = `<option value="">All Active Buses (${liveBusRowsByNumber.size})</option>` + buses
-        .map(b => `<option value="${escapeHtml(b)}">Bus ${escapeHtml(b)}</option>`)
-        .join("");
-
-      if (prevVal && busSet.has(prevVal)) {
+      if (prevVal === "ALL" || (prevVal && buses.includes(prevVal))) {
         filterEl.value = prevVal;
       }
       syncLivePlannedRouteControls();
     }
 
     function syncLivePlannedRouteControls() {
-      const selectedBus = normalizeLiveBusNumber(
-        document.getElementById("liveFleetBusFilter")?.value || ""
-      );
+      const rawVal = document.getElementById("liveFleetBusFilter")?.value || "";
+      const selectedBus = rawVal === "ALL" ? "" : normalizeLiveBusNumber(rawVal);
       const cb = document.getElementById("liveShowPlannedRouteCb");
       const periodSel = document.getElementById("livePlannedPeriodSelect");
       if (!cb || !periodSel) return;
@@ -1037,9 +1052,9 @@
       syncLivePlannedRouteControls();
       if (!showOverlay) return;
 
-      const selectedBus = normalizeLiveBusNumber(
-        document.getElementById("liveFleetBusFilter")?.value || ""
-      );
+      const rawFilter = document.getElementById("liveFleetBusFilter")?.value || "";
+      const isShowAllBuses = rawFilter === "ALL";
+      const selectedBus = isShowAllBuses ? "" : normalizeLiveBusNumber(rawFilter);
 
       if (allStudents.length === 0) {
         await loadStudents();
@@ -1048,12 +1063,17 @@
 
       const busesToDraw = selectedBus
         ? [{ busNum: selectedBus, period: resolveActiveRoutePeriod(selectedBus) }]
-        : Array.from(liveBusRowsByNumber.entries())
-            .filter(([, row]) => getLiveRowFreshness(row).status === "live")
-            .map(([busNum]) => ({
+        : isShowAllBuses
+          ? getAllKnownDistrictBuses().map(busNum => ({
               busNum,
               period: resolveActiveRoutePeriod(busNum)
-            }));
+            }))
+          : Array.from(liveBusRowsByNumber.entries())
+              .filter(([, row]) => getLiveRowFreshness(row).status === "live")
+              .map(([busNum]) => ({
+                busNum,
+                period: resolveActiveRoutePeriod(busNum)
+              }));
 
       for (const item of busesToDraw) {
         const { coords, usedRoadRouting } = await buildRoutePolylineLatLngs(item.busNum, item.period);
@@ -1117,29 +1137,36 @@
     }
 
     function renderLiveFleetMarkers(fitBounds = false) {
-      const selectedFilter = normalizeLiveBusNumber(
-        document.getElementById("liveFleetBusFilter")?.value || ""
-      );
+      const rawFilter = document.getElementById("liveFleetBusFilter")?.value || "";
+      const isShowAllBuses = rawFilter === "ALL";
+      const selectedBus = isShowAllBuses ? "" : normalizeLiveBusNumber(rawFilter);
 
       if (liveFleetLayerGroup) {
         liveFleetLayerGroup.clearLayers();
       }
       liveFleetMarkersByBus.clear();
 
-      const allRows = Array.from(liveBusRowsByNumber.values())
-        .sort((a, b) => {
-          const numA = normalizeLiveBusNumber(a.bus_number);
-          const numB = normalizeLiveBusNumber(b.bus_number);
-          return Number(numA) - Number(numB) || numA.localeCompare(numB);
-        });
+      const allKnownBuses = getAllKnownDistrictBuses();
+      const combinedRows = allKnownBuses.map(busNum => {
+        return liveBusRowsByNumber.get(busNum) || {
+          bus_number: busNum,
+          is_active: false,
+          lat: null,
+          lng: null,
+          speed_mph: null,
+          route_mode: null,
+          updated_at: null
+        };
+      });
 
       let liveCount = 0;
       let staleCount = 0;
+      let plottedInactiveCount = 0;
 
-      allRows.forEach(row => {
+      combinedRows.forEach(row => {
         const busNum = normalizeLiveBusNumber(row.bus_number);
         if (!busNum) return;
-        if (selectedFilter && busNum !== selectedFilter) return;
+        if (selectedBus && busNum !== selectedBus) return;
 
         const freshness = getLiveRowFreshness(row);
         if (freshness.status === "live") {
@@ -1148,31 +1175,42 @@
           staleCount += 1;
         }
 
-        if (freshness.status === "live" && liveFleetMapInstance && liveFleetLayerGroup) {
-          const lat = Number(row.lat);
-          const lng = Number(row.lng);
-          const timeStr = new Date(freshness.updatedMs).toLocaleTimeString([], {
-            hour: "numeric",
-            minute: "2-digit",
-            second: "2-digit"
-          });
+        const lat = Number(row.lat);
+        const lng = Number(row.lng);
+        const hasValidCoords = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+        const shouldPlotMarker =
+          freshness.status === "live" ||
+          ((isShowAllBuses || Boolean(selectedBus)) && hasValidCoords);
+
+        if (shouldPlotMarker && hasValidCoords && liveFleetMapInstance && liveFleetLayerGroup) {
+          const isLive = freshness.status === "live";
+          if (!isLive) plottedInactiveCount += 1;
+
+          const timeStr = row.updated_at
+            ? new Date(row.updated_at).toLocaleTimeString([], {
+                hour: "numeric",
+                minute: "2-digit",
+                second: "2-digit"
+              })
+            : "Unknown";
           const speedLine = row.speed_mph != null && Number.isFinite(Number(row.speed_mph))
             ? `Speed: ${Math.round(Number(row.speed_mph))} mph<br>`
             : "";
           const modeLine = row.route_mode ? `Shift: ${escapeHtml(row.route_mode)}<br>` : "";
+          const statusTitle = isLive ? "LIVE GPS" : "LAST KNOWN GPS (INACTIVE)";
 
           const popupHtml = `
-            <strong>Bus ${escapeHtml(busNum)} — LIVE GPS</strong><br>
+            <strong>Bus ${escapeHtml(busNum)} — ${statusTitle}</strong><br>
             ${modeLine}
             ${speedLine}
             Coords: ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>
-            Updated: ${escapeHtml(timeStr)}
+            Last Ping: ${escapeHtml(timeStr)}
           `;
 
           const marker = L.marker([lat, lng], {
-            icon: createLiveBusIcon(busNum),
+            icon: createLiveBusIcon(busNum, isLive),
             interactive: true,
-            zIndexOffset: 1000
+            zIndexOffset: isLive ? 1000 : 500
           })
             .bindPopup(popupHtml)
             .addTo(liveFleetLayerGroup);
@@ -1185,16 +1223,23 @@
 
       const summaryEl = document.getElementById("liveMapSummary");
       if (summaryEl) {
-        summaryEl.textContent = liveCount > 0
-          ? `Showing ${liveCount} active bus${liveCount === 1 ? "" : "es"} in real time.`
-          : "No buses are currently broadcasting active GPS within the last 3 minutes.";
+        if (isShowAllBuses) {
+          summaryEl.textContent = `Showing all ${combinedRows.length} district bus${combinedRows.length === 1 ? "" : "es"} (${liveCount} live, ${combinedRows.length - liveCount} inactive).`;
+        } else if (liveCount > 0) {
+          summaryEl.textContent = `Showing ${liveCount} active bus${liveCount === 1 ? "" : "es"} in real time.`;
+        } else {
+          summaryEl.textContent = "No buses are currently broadcasting active GPS within the last 3 minutes.";
+        }
       }
 
       const tbody = document.getElementById("liveFleetTableBody");
       if (tbody) {
-        const visibleRows = selectedFilter
-          ? allRows.filter(r => normalizeLiveBusNumber(r.bus_number) === selectedFilter)
-          : allRows;
+        let visibleRows = combinedRows;
+        if (selectedBus) {
+          visibleRows = combinedRows.filter(r => normalizeLiveBusNumber(r.bus_number) === selectedBus);
+        } else if (!isShowAllBuses) {
+          visibleRows = combinedRows.filter(r => liveBusRowsByNumber.has(normalizeLiveBusNumber(r.bus_number)));
+        }
 
         tbody.innerHTML = visibleRows.length
           ? visibleRows.map(row => {
@@ -1202,7 +1247,7 @@
               const freshness = getLiveRowFreshness(row);
               const lat = Number(row.lat);
               const lng = Number(row.lng);
-              const coordsText = Number.isFinite(lat) && Number.isFinite(lng)
+              const coordsText = Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0)
                 ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
                 : "--";
               const speedText = row.speed_mph != null && Number.isFinite(Number(row.speed_mph))
@@ -1241,6 +1286,9 @@
 
     async function refreshAllLiveBusLocations(fitBounds = false) {
       if (!currentSessionUserId) return;
+      if (allStudents.length === 0) {
+        await loadStudents();
+      }
       const { data, error } = await sb
         .from("bus_live_locations")
         .select("*");
