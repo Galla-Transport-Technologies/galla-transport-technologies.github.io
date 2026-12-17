@@ -904,6 +904,24 @@
             <span>Hide already routed</span>
           </label>
         </div>
+        <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-bottom:0.5rem;">
+  <input
+    type="text"
+    id="dropStopRiderSearch"
+    placeholder="Search student name (any bus)..."
+    oninput="renderDropStopRidersList(true)"
+    style="flex:1;min-width:180px;padding:0.4rem 0.6rem;font-size:0.86rem;"
+  />
+  <label style="display:flex;align-items:center;gap:0.35rem;font-size:0.82rem;color:#cbd5e1;cursor:pointer;">
+    <input
+      type="checkbox"
+      id="showOtherBusRidersToggle"
+      onchange="renderDropStopRidersList(true)"
+      style="width:auto;"
+    />
+    Show other buses
+  </label>
+</div>
         <div id="dropStopRidersList" style="max-height:220px;overflow-y:auto;border:1px solid #334155;border-radius:6px;padding:0.5rem;background:#0f172a;"></div>
       </div>
       <div id="dropStopError" class="error"></div>
@@ -5174,7 +5192,11 @@ function printPreTripLogs() {
       if (!canEditRoutes()) return;
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
-
+      const searchEl = document.getElementById("dropStopRiderSearch");
+      if (searchEl) searchEl.value = "";
+      const otherEl = document.getElementById("showOtherBusRidersToggle");
+      if (otherEl) otherEl.checked = false;
+      
       document.getElementById("dropStopRidersList").innerHTML = "";
 
       pendingDropLatLng = { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
@@ -5439,6 +5461,7 @@ function printPreTripLogs() {
 
         if (checkedIds.length > 0) {
           const assignPatch = {
+            [routeCol]: selectedBus,
             [latCol]: pendingDropLatLng.lat,
             [lngCol]: pendingDropLatLng.lng,
             updated_at: nowIso
@@ -5465,7 +5488,7 @@ function printPreTripLogs() {
         btn.disabled = false;
       }
     }
-
+    
     async function moveStopOrder(groupKey, delta) {
       if (!canEditRoutes()) return;
       const selectedBus = document.getElementById("mapBusSelect").value;
