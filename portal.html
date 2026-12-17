@@ -2671,7 +2671,7 @@
       renderMaintenanceAll();
     }
 
-    function printPreTripLogs() {
+function printPreTripLogs() {
       const dist = document.getElementById("maintDistrictFilter")?.value || "ALL";
       const busFilter = document.getElementById("maintPreTripBusFilter")?.value || "ALL";
 
@@ -2686,31 +2686,109 @@
       const scopeBus = busFilter === "ALL" ? "All Buses" : `Bus #${busFilter}`;
       const printedAt = new Date().toLocaleString();
 
-      const rowsHtml = rows.length
-        ? rows.map(r => {
-            const statusText =
-              r.status === "unsafe_to_drive" ? "UNSAFE / RED TAG" :
-              r.status === "defects_found" ? "DEFECTS FOUND" : "PASSED";
-            const statusColor =
-              r.status === "unsafe_to_drive" ? "#991b1b" :
-              r.status === "defects_found" ? "#92400e" : "#166534";
-            const submitted = r.created_at ? new Date(r.created_at).toLocaleString() : "—";
-            const odo = r.odometer != null ? `${Number(r.odometer).toLocaleString()} mi` : "—";
+      // Group matching reports by calendar day while preserving sort order
+      const dayMap = new Map();
+      rows.forEach(r => {
+        const dt = r.created_at ? new Date(r.created_at) : null;
+        const dayKey = dt && !Number.isNaN(dt.getTime())
+          ? dt.toLocaleDateString("en-US", {
+              weekday: "long",
+              year: "numeric",
+              month: "short",
+              day: "numeric"
+            })
+          : "Undated Inspection";
+        if (!dayMap.has(dayKey)) dayMap.set(dayKey, []);
+        dayMap.get(dayKey).push(r);
+      });
+
+      const renderChecklistSectionsHtml = (r) => {
+        const sectionsObj = (r.checklist_items && typeof r.checklist_items === "object")
+          ? r.checklist_items
+          : {};
+        const sectionNames = Object.keys(sectionsObj);
+
+        if (!sectionNames.length) {
+          return `<div class="no-checklist">No itemized checklist JSON recorded for this inspection.</div>`;
+        }
+
+        return `
+          <div class="sections-grid">
+            ${sectionNames.map(secName => {
+              const itemsMap = (sectionsObj[secName] && typeof sectionsObj[secName] === "object")
+                ? sectionsObj[secName]
+                : {};
+              const entries = Object.entries(itemsMap);
+
+              return `
+                <div class="sec-box">
+                  <div class="sec-title">${escapeHtml(secName)}</div>
+                  ${entries.map(([itemText, val]) => {
+                    const upperVal = String(val ?? "").trim().toUpperCase();
+                    const isDefect = upperVal === "DEFECT" || upperVal === "FAIL" || upperVal === "UNSAFE" || upperVal === "BAD";
+                    const isOk = upperVal === "OK" || upperVal === "PASS" || upperVal === "PASSED" || upperVal === "GOOD";
+                    const mark = isDefect ? "☐" : isOk ? "☑" : "☐";
+                    const tagText = upperVal || "N/A";
+                    const rowClass = isDefect ? "chk-row is-defect" : "chk-row";
+                    const badgeClass = isDefect ? "chk-badge defect" : isOk ? "chk-badge ok" : "chk-badge na";
+
+                    return `
+                      <div class="${rowClass}">
+                        <span class="chk-box">${mark}</span>
+                        <span class="chk-label">${escapeHtml(itemText)}</span>
+                        <span class="${badgeClass}">${escapeHtml(tagText)}</span>
+                      </div>
+                    `;
+                  }).join("")}
+                </div>
+              `;
+            }).join("")}
+          </div>
+        `;
+      };
+
+      const daysHtml = rows.length
+        ? Array.from(dayMap.entries()).map(([dayLabel, dayLogs]) => {
+            const cardsHtml = dayLogs.map(r => {
+              const statusText =
+                r.status === "unsafe_to_drive" ? "UNSAFE / RED TAG" :
+                r.status === "defects_found" ? "DEFECTS FOUND" : "PASSED";
+              const statusClass =
+                r.status === "unsafe_to_drive" ? "status-unsafe" :
+                r.status === "defects_found" ? "status-defect" : "status-pass";
+              const submitted = r.created_at ? new Date(r.created_at).toLocaleString() : "—";
+              const odo = r.odometer != null ? `${Number(r.odometer).toLocaleString()} mi` : "—";
+              const notes = r.comments || "All items OK";
+
+              return `
+                <section class="sheet-card">
+                  <div class="sheet-top">
+                    <div>
+                      <div class="sheet-title">${escapeHtml(r.district_name || "Macon R-1")} — Bus #${escapeHtml(r.bus_number)} (${escapeHtml(r.inspection_type || "Pre-Trip")})</div>
+                      <div class="sheet-meta">
+                        <strong>Driver:</strong> ${escapeHtml(r.driver_name || "—")} &bull;
+                        <strong>Submitted:</strong> ${escapeHtml(submitted)} &bull;
+                        <strong>Odometer:</strong> ${escapeHtml(odo)}
+                      </div>
+                    </div>
+                    <div class="status-tag ${statusClass}">${escapeHtml(statusText)}</div>
+                  </div>
+                  ${renderChecklistSectionsHtml(r)}
+                  <div class="sheet-notes"><strong>Defects / Comments:</strong> ${escapeHtml(notes)}</div>
+                </section>
+              `;
+            }).join("");
 
             return `
-              <tr>
-                <td>${escapeHtml(submitted)}</td>
-                <td><strong>${escapeHtml(r.district_name || "Macon R-1")}</strong><br>Bus #${escapeHtml(r.bus_number)}</td>
-                <td>${escapeHtml(r.driver_name || "—")}</td>
-                <td>${escapeHtml(r.inspection_type || "Pre-Trip")}<br>${escapeHtml(odo)}</td>
-                <td style="font-weight:700;color:${statusColor};">${escapeHtml(statusText)}</td>
-                <td>${escapeHtml(r.comments || "All items OK")}</td>
-              </tr>
+              <div class="day-group">
+                <div class="day-banner">${escapeHtml(dayLabel)} <span class="day-count">(${dayLogs.length} ${dayLogs.length === 1 ? "inspection" : "inspections"})</span></div>
+                ${cardsHtml}
+              </div>
             `;
           }).join("")
-        : `<tr><td colspan="6" style="text-align:center;color:#555;">No pre-trip inspection logs found for ${escapeHtml(scopeDistrict)} / ${escapeHtml(scopeBus)}.</td></tr>`;
+        : `<div class="empty-box">No pre-trip inspection logs found for ${escapeHtml(scopeDistrict)} / ${escapeHtml(scopeBus)}.</div>`;
 
-      const win = window.open("", "_blank", "width=960,height=720");
+      const win = window.open("", "_blank", "width=980,height=760");
       if (!win) {
         alert("Please allow pop-ups for this site to print pre-trip logs.");
         return;
@@ -2720,43 +2798,59 @@
         <html>
         <head>
           <meta charset="UTF-8" />
-          <title>Pre-Trip Inspection Logs — ${escapeHtml(scopeBus)}</title>
+          <title>Daily Pre-Trip Checklists — ${escapeHtml(scopeBus)}</title>
           <style>
             @page { size: letter portrait; margin: 0.45in; }
-            body { font-family: system-ui, -apple-system, sans-serif; color: #000; margin: 0; font-size: 11px; }
-            .hdr { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+            body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 0; font-size: 11px; }
+            .hdr { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 12px; }
             h1 { margin: 0; font-size: 18px; }
-            .meta { text-align: right; font-size: 11px; color: #333; line-height: 1.4; }
-            table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-            th, td { border: 1px solid #444; padding: 6px 8px; text-align: left; vertical-align: top; }
-            th { background: #e2e8f0; font-size: 10px; text-transform: uppercase; }
-            .signoff { display: flex; justify-content: space-between; gap: 24px; margin-top: 28px; padding-top: 10px; border-top: 1px dashed #666; }
+            .meta { text-align: right; font-size: 11px; color: #334155; line-height: 1.4; }
+            .day-banner { background: #1e293b; color: #fff; font-weight: 700; font-size: 12px; padding: 6px 10px; border-radius: 4px; margin: 12px 0 8px; page-break-after: avoid; break-after: avoid; }
+            .day-count { font-weight: 400; color: #cbd5e1; font-size: 11px; margin-left: 6px; }
+            .sheet-card { border: 1px solid #94a3b8; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; page-break-inside: avoid; break-inside: avoid; }
+            .sheet-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px; margin-bottom: 8px; }
+            .sheet-title { font-size: 13px; font-weight: 700; }
+            .sheet-meta { font-size: 10.5px; color: #334155; margin-top: 2px; }
+            .status-tag { font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 4px; border: 1px solid #334155; white-space: nowrap; }
+            .status-pass { background: #dcfce7; color: #166534; border-color: #166534; }
+            .status-defect { background: #fef3c7; color: #92400e; border-color: #92400e; }
+            .status-unsafe { background: #fee2e2; color: #991b1b; border-color: #991b1b; }
+            .sections-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+            .sec-box { border: 1px solid #cbd5e1; border-radius: 4px; padding: 6px 8px; background: #f8fafc; }
+            .sec-title { font-weight: 700; font-size: 10.5px; text-transform: uppercase; color: #1e293b; border-bottom: 1px solid #cbd5e1; padding-bottom: 3px; margin-bottom: 4px; }
+            .chk-row { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px dotted #e2e8f0; font-size: 10.5px; }
+            .chk-row:last-child { border-bottom: none; }
+            .chk-row.is-defect { background: #fef2f2; font-weight: 600; }
+            .chk-box { font-size: 13px; line-height: 1; }
+            .chk-label { flex: 1; }
+            .chk-badge { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; border: 1px solid #94a3b8; }
+            .chk-badge.ok { background: #dcfce7; color: #166534; border-color: #86efac; }
+            .chk-badge.defect { background: #fee2e2; color: #991b1b; border-color: #fca5a5; }
+            .chk-badge.na { background: #e2e8f0; color: #334155; }
+            .no-checklist { color: #64748b; font-style: italic; padding: 6px 0; }
+            .sheet-notes { margin-top: 8px; padding-top: 6px; border-top: 1px solid #cbd5e1; font-size: 10.5px; }
+            .empty-box { border: 1px solid #cbd5e1; padding: 16px; text-align: center; color: #475569; border-radius: 6px; }
+            .signoff { display: flex; justify-content: space-between; gap: 24px; margin-top: 22px; padding-top: 10px; border-top: 1px dashed #64748b; page-break-inside: avoid; break-inside: avoid; }
+            @media print {
+              .day-banner, .status-tag, .sec-box, .chk-row.is-defect, .chk-badge {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+              }
+            }
           </style>
         </head>
         <body>
           <div class="hdr">
             <div>
-              <h1>Bus Pre-Trip Inspection Logs</h1>
+              <h1>Daily Bus Pre-Trip Inspection Checklists</h1>
               <div>District: <strong>${escapeHtml(scopeDistrict)}</strong> &bull; Scope: <strong>${escapeHtml(scopeBus)}</strong></div>
             </div>
             <div class="meta">
               <div><strong>Printed:</strong> ${escapeHtml(printedAt)}</div>
-              <div><strong>Records:</strong> ${rows.length}</div>
+              <div><strong>Inspections:</strong> ${rows.length}</div>
             </div>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Submitted</th>
-                <th>District / Bus</th>
-                <th>Driver</th>
-                <th>Type / Odo</th>
-                <th>Result</th>
-                <th>Defects / Comments</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
+          ${daysHtml}
           <div class="signoff">
             <div>Mechanic / Reviewer: ___________________________</div>
             <div>Date Reviewed: _____________________</div>
