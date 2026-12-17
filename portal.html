@@ -513,7 +513,19 @@
 
             <div id="recommendedStartBanner">Recommended Start: --:--</div>
           </div>
-
+<div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;margin-bottom:0.75rem;">
+  <input
+    type="text"
+    id="routeAddressSearchInput"
+    placeholder="Enter street address to place a stop (e.g. 101 E Bourke St, Macon, MO)..."
+    onkeydown="if(event.key==='Enter') geocodeAndOpenStopModal()"
+    style="flex:1;min-width:260px;padding:0.5rem 0.7rem;font-size:0.9rem;"
+  />
+  <button type="button" id="routeAddressSearchBtn" onclick="geocodeAndOpenStopModal()">
+    📍 Find &amp; Place Stop
+  </button>
+  <span id="routeAddressSearchStatus" style="font-size:0.84rem;color:#94a3b8;"></span>
+</div>
           <div id="routeMap"></div>
 
           <div id="routeScheduleSection" class="hidden" style="margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #334155;">
@@ -5213,7 +5225,63 @@ function printPreTripLogs() {
           }).join("")
         : `<div style="color:#94a3b8;padding:0.5rem;">${query ? `No students found matching "${escapeHtml(query)}".` : (hideRouted ? `All riders on Bus ${escapeHtml(selectedBus)} (${escapeHtml(period)}) are already routed.` : `No riders assigned to Bus ${escapeHtml(selectedBus)} (${escapeHtml(period)}).`)}</div>`;
     }
+async function geocodeAndOpenStopModal() {
+      if (!canEditRoutes()) {
+        alert("You do not have permission to edit routes.");
+        return;
+      }
 
+      const input = document.getElementById("routeAddressSearchInput");
+      const statusEl = document.getElementById("routeAddressSearchStatus");
+      const btn = document.getElementById("routeAddressSearchBtn");
+      const rawAddress = (input?.value || "").trim();
+
+      if (!rawAddress) {
+        if (statusEl) statusEl.textContent = "Enter an address first.";
+        return;
+      }
+
+      btn.disabled = true;
+      if (statusEl) statusEl.textContent = "Searching address...";
+
+      try {
+        const hasStateOrZip = /,\s*[A-Za-z]{2}\b|\b\d{5}\b/.test(rawAddress);
+        const query = hasStateOrZip ? rawAddress : `${rawAddress}, Macon, MO`;
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=${encodeURIComponent(query)}`;
+
+        const res = await fetch(url, {
+          headers: { "Accept": "application/json" }
+        });
+        if (!res.ok) throw new Error(`Geocoder returned ${res.status}`);
+
+        const results = await res.json();
+        if (!Array.isArray(results) || results.length === 0) {
+          if (statusEl) statusEl.textContent = "Address not found — try adding city/state.";
+          return;
+        }
+
+        const hit = results[0];
+        const lat = Number(Number(hit.lat).toFixed(6));
+        const lng = Number(Number(hit.lon).toFixed(6));
+
+        if (routeMapInstance) {
+          routeMapInstance.setView([lat, lng], 17);
+        }
+
+        if (statusEl) statusEl.textContent = `Found: ${lat}, ${lng}`;
+
+        openDropStopModal(lat, lng, null);
+
+        const labelInput = document.getElementById("dropStopLabel");
+        if (labelInput && !labelInput.value) {
+          labelInput.value = rawAddress;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = "Error looking up address: " + (err?.message || String(err));
+      } finally {
+        btn.disabled = false;
+      }
+    }
     function openDropStopModal(lat, lng, existingStop) {
       if (!canEditRoutes()) return;
       const selectedBus = document.getElementById("mapBusSelect").value;
