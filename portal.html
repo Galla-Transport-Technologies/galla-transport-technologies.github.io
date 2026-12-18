@@ -180,63 +180,68 @@
     .add-staff-field label { color: #94a3b8; font-size: 0.8rem; }
 
     /* Thermal Sticker Print Sheet (2.25" x 1.25") */
+    /* Thermal Sticker Print Sheet (2.25" x 1.25") */
     #labelPrintSheet {
       display: none;
     }
 
-  @media print {
-  @page {
-    size: 2.25in 1.25in;
-    margin: 0;
-  }
+    @media print {
+      @page {
+        size: 2.25in 1.25in;
+        margin: 0;
+      }
 
-  html, body {
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #fff !important;
-    width: 2.25in !important;
-    height: 1.25in !important;
-    overflow: hidden;
-  }
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        width: 2.25in !important;
+        height: 1.25in !important;
+        overflow: hidden;
+      }
 
-  body > *:not(#labelPrintSheet) {
-    display: none !important;
-  }
+      body > *:not(#labelPrintSheet) {
+        display: none !important;
+      }
 
-  #labelPrintSheet {
-    display: block !important;
-    width: 2.25in;
-    margin: 0;
-    padding: 0;
-  }
+      #labelPrintSheet {
+        display: block !important;
+        width: 2.25in;
+        margin: 0;
+        padding: 0;
+      }
 
-  .student-label-page {
-    width: 2.25in;
-    height: 1.25in;
-    box-sizing: border-box;
-    padding: 0.05in 0.08in;
-    display: grid;
-    grid-template-columns: 0.72in 1fr;
-    grid-template-rows: 1fr auto;
-    grid-template-areas:
-      "logo name"
-      "logo footer";
-    align-items: center;
-    column-gap: 0.08in;
-    overflow: hidden;
-    page-break-after: always;
-    break-after: page;
-    background: #fff;
-    color: #000;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
+      .student-label-page {
+        width: 2.25in;
+        height: 1.25in;
+        box-sizing: border-box;
+        padding: 0.05in 0.08in;
+        display: grid;
+        grid-template-columns: 0.78in 1fr;
+        grid-template-rows: 1fr auto;
+        grid-template-areas:
+          "logo name"
+          "logo footer";
+        align-items: center;
+        gap: 0.03in 0.08in;
+        overflow: hidden;
+        page-break-after: always;
+        break-after: page;
+        background: #fff;
+        color: #000;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
 
-  .student-label-page:last-child {
-    page-break-after: auto;
-    break-after: auto;
-  }
-}
+      .student-label-page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+
+      .lbl-logo-wrap   { grid-area: logo; }
+      .lbl-name-wrap   { grid-area: name; }
+      .lbl-footer-wrap { grid-area: footer; }
+
       .lbl-logo-wrap,
       .lbl-name-wrap,
       .lbl-footer-wrap {
@@ -249,8 +254,8 @@
       }
 
       .lbl-logo-wrap img {
-        max-width: 1.05in;
-        max-height: 0.8in;
+        max-width: 0.74in;
+        max-height: 1.08in;
         object-fit: contain;
         filter: grayscale(1) contrast(2.2);
       }
@@ -260,31 +265,31 @@
         text-align: center;
         font-family: Arial, Helvetica, sans-serif;
         color: #000;
-        line-height: 1.12;
+        line-height: 1.05;
       }
 
       .lbl-first,
       .lbl-last {
-        font-size: 13pt;
+        font-size: 10pt;
         font-weight: 800;
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
 
-      .lbl-last { margin-top: 2pt; }
+      .lbl-last { margin-top: 1pt; }
 
       .lbl-footer-inner {
         width: 100%;
         text-align: center;
         font-family: Arial, Helvetica, sans-serif;
-        font-size: 7.5pt;
+        font-size: 6pt;
         font-weight: 700;
-        line-height: 1.1;
+        line-height: 1.05;
+        white-space: normal;
         color: #000;
       }
-    }
-    
+    }    
   </style>
 </head>
 <body>
