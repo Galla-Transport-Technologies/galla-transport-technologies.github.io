@@ -2950,7 +2950,7 @@ function printPreTripLogs() {
       document.getElementById("preTripDetailModal").classList.add("hidden");
     }
 
-    function renderMaintenanceAll() {
+   function renderMaintenanceAll() {
       const dist = document.getElementById("maintDistrictFilter")?.value || "ALL";
       const filterByDist = arr => dist === "ALL" ? arr : arr.filter(x => x.district_name === dist);
       const editable = canEditMaintenance();
@@ -2995,6 +2995,7 @@ function printPreTripLogs() {
                 <td style="white-space:normal;max-width:220px;color:#cbd5e1;">${escapeHtml(b.status_notes || "—")}</td>
                 <td>
                   <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                    ${editable ? `<button type="button" class="btn-sm btn-secondary" onclick='openEditMaintBusModal(${jsStringLiteral(b.id)})'>Edit</button>` : ""}
                     <button type="button" class="btn-sm btn-secondary" onclick='viewWorkOrdersForBus(${jsStringLiteral(b.district_name)}, ${jsStringLiteral(b.bus_number)})'>Work Orders</button>
                     ${editable ? `<button type="button" class="btn-sm" onclick='openMaintWorkOrderModal(${jsStringLiteral(b.district_name)}, ${jsStringLiteral(b.bus_number)}, ${Number(b.current_odometer || 0)})'>+ Ticket</button>` : ""}
                   </div>
@@ -3003,7 +3004,6 @@ function printPreTripLogs() {
             `;
           }).join("")
         : `<tr><td colspan="7" style="color:#94a3b8;">No buses registered for this filter yet. Click "+ Add District Bus" to add Macon R-1 or partner district buses.</td></tr>`;
-
       // 2. Preventive Maintenance & Due Alerts
       const pmRows = filterByDist(maintSchedules);
       document.getElementById("maintPmTbody").innerHTML = pmRows.length
