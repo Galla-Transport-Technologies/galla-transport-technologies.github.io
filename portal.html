@@ -179,105 +179,107 @@
     .add-staff-field { display: flex; flex-direction: column; gap: 0.25rem; }
     .add-staff-field label { color: #94a3b8; font-size: 0.8rem; }
 
-/* Thermal Sticker Print Sheet (2.25" x 1.25") */
+    /* Thermal Sticker Print Sheet (2.25" x 1.25") */
     #labelPrintSheet {
       display: none;
     }
 
-    @media print {
-      @page {
-        size: 2.25in 1.25in;
-        margin: 0;
-      }
+    
+@media print {
+  @page {
+    size: 2.25in 1.25in;
+    margin: 0;
+  }
 
-      html, body {
-        margin: 0 !important;
-        padding: 0 !important;
-        background: #fff !important;
-        width: 2.25in;
-      }
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    width: 1.25in;
+  }
 
-      body > *:not(#labelPrintSheet) {
-        display: none !important;
-      }
+  body > *:not(#labelPrintSheet) {
+    display: none !important;
+  }
 
-      #labelPrintSheet {
-        display: block !important;
-        margin: 0;
-        padding: 0;
-      }
+  #labelPrintSheet {
+    display: block !important;
+    margin: 0;
+    padding: 0;
+  }
 
-      .student-label-page {
-        width: 2.25in;
-        height: 1.25in;
-        box-sizing: border-box;
-        padding: 0.06in 0.05in;
-        display: grid;
-        grid-template-rows: 0.55in 0.44in 0.22in;
-        grid-template-columns: 1fr;
-        align-items: center;
-        justify-items: center;
-        overflow: hidden;
-        page-break-after: always;
-        break-after: page;
-        background: #fff;
-        color: #000;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
+  .student-label-page {
+    width: 2.25in;
+    height: 1.25in;
+    box-sizing: border-box;
+    padding: 0.06in 0.05in;
+    display: grid;
+    grid-template-rows: 0.85in 0.98in 0.3in;
+    grid-template-columns: 1fr;
+    align-items: center;
+    justify-items: center;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    background: #fff;
+    color: #000;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 
-      .student-label-page:last-child {
-        page-break-after: auto;
-        break-after: auto;
-      }
+  .student-label-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
 
-      .lbl-logo-wrap,
-      .lbl-name-wrap,
-      .lbl-footer-wrap {
-        width: 100%;
-        height: 100%;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        overflow: hidden;
-      }
+  .lbl-logo-wrap,
+  .lbl-name-wrap,
+  .lbl-footer-wrap {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
 
-      .lbl-logo-wrap img {
-        max-width: 1.05in;
-        max-height: 0.5in;
-        object-fit: contain;
-      }
+  .lbl-logo-wrap img {
+    max-width: 1.05in;
+    max-height: 0.8in;
+    object-fit: contain;
+    filter: grayscale(1) contrast(2.2);
+  }
 
-      .lbl-name-inner {
-        width: 100%;
-        text-align: center;
-        font-family: Arial, Helvetica, sans-serif;
-        color: #000;
-        line-height: 1.12;
-      }
+  .lbl-name-inner {
+    width: 100%;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    color: #000;
+    line-height: 1.12;
+  }
 
-      .lbl-first,
-      .lbl-last {
-        font-size: 13pt;
-        font-weight: 800;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+  .lbl-first,
+  .lbl-last {
+    font-size: 13pt;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
-      .lbl-last { margin-top: 2pt; }
+  .lbl-last { margin-top: 2pt; }
 
-      .lbl-footer-inner {
-        width: 100%;
-        text-align: center;
-        font-family: Arial, Helvetica, sans-serif;
-        font-size: 7.5pt;
-        font-weight: 700;
-        line-height: 1.1;
-        color: #000;
-      }
-    }
-  
+  .lbl-footer-inner {
+    width: 100%;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 7.5pt;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #000;
+  }
+}
+
   </style>
 </head>
 <body>
@@ -3802,36 +3804,7 @@ function printPreTripLogs() {
         busSelect.value = prevVal;
       }
     }
-async function buildCrispThermalLogo(src) {
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.decoding = "sync";
-      img.src = src;
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
-      });
 
-      const canvas = document.createElement("canvas");
-      canvas.width = img.naturalWidth || 256;
-      canvas.height = img.naturalHeight || 256;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0);
-
-      const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const d = frame.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const alpha = d[i + 3] / 255;
-        const lum = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) * alpha + 255 * (1 - alpha);
-        const ink = lum < 195 ? 0 : 255; // raise to 215 to thicken outlines further
-        d[i] = d[i + 1] = d[i + 2] = ink;
-        d[i + 3] = 255;
-      }
-      ctx.putImageData(frame, 0, 0);
-      return canvas.toDataURL("image/png");
-    }
    async function printSelectedStudentLabels() {
   const statusEl = document.getElementById("rosterStatus");
 
@@ -3845,16 +3818,10 @@ async function buildCrispThermalLogo(src) {
     statusEl.textContent = "Select at least one student checkbox before printing card labels.";
     return;
   }
-const rawLogoSrc = typeof TIGER_PAW_LOGO_URL === "string" && TIGER_PAW_LOGO_URL.trim()
+
+  const logoSrc = typeof TIGER_PAW_LOGO_URL === "string" && TIGER_PAW_LOGO_URL.trim()
     ? TIGER_PAW_LOGO_URL.trim()
     : "tiger-paw-m.png";
-
-  let logoSrc = rawLogoSrc;
-  try {
-    logoSrc = await buildCrispThermalLogo(rawLogoSrc);
-  } catch {
-    logoSrc = rawLogoSrc;
-  }
 
   const sheet = document.getElementById("labelPrintSheet");
   sheet.innerHTML = selectedList.map(stu => {
