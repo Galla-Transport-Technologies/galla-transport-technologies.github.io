@@ -184,120 +184,101 @@
       display: none;
     }
 
-    @media print {
-      @page {
-        size: 2.25in 1.25in;
-        margin: 0;
-      }
+@media print {
+  @page {
+    size: 1.25in 2.25in;
+    margin: 0;
+  }
 
-      html, body {
-        margin: 0 !important;
-        padding: 0 !important;
-        background: #fff !important;
-        width: 2.25in;
-      }
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    width: 1.25in;
+  }
 
-      body > *:not(#labelPrintSheet) {
-        display: none !important;
-      }
+  body > *:not(#labelPrintSheet) {
+    display: none !important;
+  }
 
-      #labelPrintSheet {
-        display: block !important;
-        margin: 0;
-        padding: 0;
-      }
+  #labelPrintSheet {
+    display: block !important;
+    margin: 0;
+    padding: 0;
+  }
 
-      .student-label-page {
-        width: 2.25in;
-        height: 1.25in;
-        box-sizing: border-box;
-        padding: 0.05in 0.06in;
-        display: grid;
-        grid-template-columns: 0.88in 0.92in 0.33in;
-        align-items: center;
-        justify-items: center;
-        overflow: hidden;
-        page-break-after: always;
-        break-after: page;
-        background: #fff;
-        color: #000;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-      }
+  .student-label-page {
+    width: 1.25in;
+    height: 2.25in;
+    box-sizing: border-box;
+    padding: 0.06in 0.05in;
+    display: grid;
+    grid-template-rows: 0.85in 0.98in 0.3in;
+    grid-template-columns: 1fr;
+    align-items: center;
+    justify-items: center;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    background: #fff;
+    color: #000;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 
-      .student-label-page:last-child {
-        page-break-after: auto;
-        break-after: auto;
-      }
+  .student-label-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
 
-      .lbl-logo-wrap {
-        width: 0.88in;
-        height: 1.15in;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
+  .lbl-logo-wrap,
+  .lbl-name-wrap,
+  .lbl-footer-wrap {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
 
-      .lbl-logo-wrap img {
-        width: 1.08in;
-        height: 0.82in;
-        object-fit: contain;
-        transform: rotate(-90deg);
-      }
+  .lbl-logo-wrap img {
+    max-width: 1.05in;
+    max-height: 0.8in;
+    object-fit: contain;
+    filter: grayscale(1) contrast(2.2);
+  }
 
-      .lbl-name-wrap {
-        width: 0.92in;
-        height: 1.15in;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
+  .lbl-name-inner {
+    width: 100%;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    color: #000;
+    line-height: 1.12;
+  }
 
-      .lbl-name-inner {
-        transform: rotate(-90deg);
-        width: 1.12in;
-        text-align: center;
-        font-family: "Times New Roman", Times, Georgia, serif;
-        color: #000;
-        line-height: 1.18;
-      }
+  .lbl-first,
+  .lbl-last {
+    font-size: 13pt;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 
-      .lbl-first {
-        font-size: 14pt;
-        font-weight: 400;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+  .lbl-last { margin-top: 2pt; }
 
-      .lbl-last {
-        font-size: 14pt;
-        font-weight: 400;
-        margin-top: 3pt;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+  .lbl-footer-inner {
+    width: 100%;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 7.5pt;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #000;
+  }
+}
 
-      .lbl-footer-wrap {
-        width: 0.33in;
-        height: 1.15in;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .lbl-footer-inner {
-        transform: rotate(-90deg);
-        width: 1.14in;
-        text-align: center;
-        font-family: "Times New Roman", Times, Georgia, serif;
-        font-size: 6.5pt;
-        line-height: 1.15;
-        color: #000;
-        white-space: nowrap;
-      }
-    }
   </style>
 </head>
 <body>
