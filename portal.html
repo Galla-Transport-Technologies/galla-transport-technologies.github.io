@@ -3789,56 +3789,83 @@ function printPreTripLogs() {
       }
     }
 
-    function printSelectedStudentLabels() {
-      if (!canPrintCardLabels()) {
-        document.getElementById("rosterStatus").textContent =
-          "Only dispatchers and administrators can print student card labels.";
-        return;
-      }
+   async function printSelectedStudentLabels() {
+  const statusEl = document.getElementById("rosterStatus");
 
-      const selectedList = allStudents.filter(s => selectedLabelStudentIds.has(String(s.id)));
-      if (selectedList.length === 0) {
-        document.getElementById("rosterStatus").textContent =
-          "Select at least one student checkbox before printing card labels.";
-        return;
-      }
+  if (!canPrintCardLabels()) {
+    statusEl.textContent = "Only dispatchers and administrators can print student card labels.";
+    return;
+  }
 
-      const sheet = document.getElementById("labelPrintSheet");
-      sheet.innerHTML = selectedList.map(stu => {
-        let firstName = String(stu.first_name || "").trim();
-        let lastName = String(stu.last_name || "").trim();
-        if (!firstName && !lastName && stu.student_code) {
-          firstName = String(stu.student_code).trim();
-        }
+  const selectedList = allStudents.filter(s => selectedLabelStudentIds.has(String(s.id)));
+  if (selectedList.length === 0) {
+    statusEl.textContent = "Select at least one student checkbox before printing card labels.";
+    return;
+  }
 
-        return `
-          <div class="student-label-page">
-            <div class="lbl-logo-wrap">
-              <img src="${escapeHtml(TIGER_PAW_LOGO_URL)}" alt="Macon R-1 Tiger Paw" />
-            </div>
-            <div class="lbl-name-wrap">
-              <div class="lbl-name-inner">
-                <div class="lbl-first">${escapeHtml(firstName)}</div>
-                <div class="lbl-last">${escapeHtml(lastName)}</div>
-              </div>
-            </div>
-            <div class="lbl-footer-wrap">
-              <div class="lbl-footer-inner">
-                Property Of Macon R-1 School<br>District
-              </div>
-            </div>
+  const logoSrc = typeof TIGER_PAW_LOGO_URL === "string" && TIGER_PAW_LOGO_URL.trim()
+    ? TIGER_PAW_LOGO_URL.trim()
+    : "tiger-paw-m.png";
+
+  const sheet = document.getElementById("labelPrintSheet");
+  sheet.innerHTML = selectedList.map(stu => {
+    let firstName = String(stu.first_name || "").trim();
+    let lastName = String(stu.last_name || "").trim();
+    if (!firstName && !lastName && stu.student_code) {
+      firstName = String(stu.student_code).trim();
+    }
+
+    return `
+      <div class="student-label-page">
+        <div class="lbl-logo-wrap">
+          <img src="${escapeHtml(logoSrc)}" alt="Macon R-1 Tiger Paw" decoding="sync" loading="eager" />
+        </div>
+        <div class="lbl-name-wrap">
+          <div class="lbl-name-inner">
+            <div class="lbl-first">${escapeHtml(firstName)}</div>
+            <div class="lbl-last">${escapeHtml(lastName)}</div>
           </div>
-        `;
-      }).join("");
+        </div>
+        <div class="lbl-footer-wrap">
+          <div class="lbl-footer-inner">
+            Property of<br>Macon R-1 School District
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
 
-      const imgs = Array.from(sheet.querySelectorAll("img"));
-      Promise.all(imgs.map(img => {
-        if (img.complete) return Promise.resolve();
-        return new Promise(resolve => {
-          img.addEventListener("load", resolve, { once: true });
-          img.addEventListener("error", resolve, { once: true });
-          setTimeout(resolve, 600);
-        });
+  const imgs = Array.from(sheet.querySelectorAll("img"));
+  await Promise.all(imgs.map(img => new Promise(resolve => {
+    const finish = () => {
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {}).finally(resolve);
+      } else {
+        resolve();
+      }
+    };
+
+    if (img.complete) {
+      finish();
+      return;
+    }
+
+    const timer = setTimeout(resolve, 4000);
+    img.addEventListener("load", () => { clearTimeout(timer); finish(); }, { once: true });
+    img.addEventListener("error", () => { clearTimeout(timer); resolve(); }, { once: true });
+  })));
+
+  if (imgs.some(img => img.naturalWidth === 0)) {
+    statusEl.textContent = `Warning: Tiger paw logo failed to load from "${logoSrc}". Check the file path/URL before printing.`;
+  } else {
+    statusEl.textContent = "";
+  }
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => window.print());
+  });
+}
+);
       })).then(() => {
         window.print();
       });
