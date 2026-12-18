@@ -3849,10 +3849,16 @@ async function buildCrispThermalLogo(src) {
     statusEl.textContent = "Select at least one student checkbox before printing card labels.";
     return;
   }
-
-  const logoSrc = typeof TIGER_PAW_LOGO_URL === "string" && TIGER_PAW_LOGO_URL.trim()
+const rawLogoSrc = typeof TIGER_PAW_LOGO_URL === "string" && TIGER_PAW_LOGO_URL.trim()
     ? TIGER_PAW_LOGO_URL.trim()
     : "tiger-paw-m.png";
+
+  let logoSrc = rawLogoSrc;
+  try {
+    logoSrc = await buildCrispThermalLogo(rawLogoSrc);
+  } catch {
+    logoSrc = rawLogoSrc;
+  }
 
   const sheet = document.getElementById("labelPrintSheet");
   sheet.innerHTML = selectedList.map(stu => {
