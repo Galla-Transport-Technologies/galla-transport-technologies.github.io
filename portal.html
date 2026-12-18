@@ -187,7 +187,7 @@
     
 @media print {
   @page {
-    size: 2.25in 1.25in;
+    size: 1.25in 2.25in;
     margin: 0;
   }
 
@@ -209,8 +209,8 @@
   }
 
   .student-label-page {
-    width: 2.25in;
-    height: 1.25in;
+    width: 1.25in;
+    height: 2.25in;
     box-sizing: border-box;
     padding: 0.06in 0.05in;
     display: grid;
@@ -3168,11 +3168,8 @@ function printPreTripLogs() {
     }
 
     // Maintenance Modals & Mutations
-    let editingMaintBusId = null;
-
     function openMaintBusModal() {
       if (!canEditMaintenance()) return;
-      editingMaintBusId = null;
       document.getElementById("mb_district").value = "Macon R-1";
       document.getElementById("mb_bus").value = "";
       document.getElementById("mb_ymm").value = "";
@@ -3181,30 +3178,10 @@ function printPreTripLogs() {
       document.getElementById("mb_status").value = "active";
       document.getElementById("mb_notes").value = "";
       document.getElementById("maintBusError").textContent = "";
-      document.getElementById("saveMaintBusBtn").textContent = "Save Bus";
-      document.getElementById("maintBusModal").classList.remove("hidden");
-    }
-
-    function openEditMaintBusModal(busId) {
-      if (!canEditMaintenance()) return;
-      const b = maintFleet.find(item => String(item.id) === String(busId));
-      if (!b) return;
-
-      editingMaintBusId = b.id;
-      document.getElementById("mb_district").value = b.district_name || "Macon R-1";
-      document.getElementById("mb_bus").value = b.bus_number || "";
-      document.getElementById("mb_ymm").value = b.year_make_model || "";
-      document.getElementById("mb_vin").value = b.vin || "";
-      document.getElementById("mb_odo").value = String(Number(b.current_odometer || 0));
-      document.getElementById("mb_status").value = b.service_status || "active";
-      document.getElementById("mb_notes").value = b.status_notes || "";
-      document.getElementById("maintBusError").textContent = "";
-      document.getElementById("saveMaintBusBtn").textContent = "Update Bus";
       document.getElementById("maintBusModal").classList.remove("hidden");
     }
 
     function closeMaintBusModal() {
-      editingMaintBusId = null;
       document.getElementById("maintBusModal").classList.add("hidden");
     }
 
@@ -3227,34 +3204,22 @@ function printPreTripLogs() {
         return;
       }
 
-      const payload = {
-        district_name,
-        bus_number,
-        year_make_model,
-        vin,
-        current_odometer,
-        service_status,
-        status_notes,
-        updated_at: new Date().toISOString()
-      };
-
       btn.disabled = true;
-      let error = null;
-
-      if (editingMaintBusId) {
-        const res = await sb
-          .from("maintenance_fleet")
-          .update(payload)
-          .eq("id", editingMaintBusId)
-          .select("id")
-          .single();
-        error = res.error || (!res.data ? { message: "No row updated (check RLS UPDATE policy)." } : null);
-      } else {
-        const res = await sb
-          .from("maintenance_fleet")
-          .upsert(payload, { onConflict: "district_name,bus_number" });
-        error = res.error;
-      }
+      const { error } = await sb
+        .from("maintenance_fleet")
+        .upsert(
+          {
+            district_name,
+            bus_number,
+            year_make_model,
+            vin,
+            current_odometer,
+            service_status,
+            status_notes,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: "district_name,bus_number" }
+        );
       btn.disabled = false;
 
       if (error) {
@@ -3265,6 +3230,7 @@ function printPreTripLogs() {
       closeMaintBusModal();
       await loadMaintenanceData();
     }
+
     async function updateMaintBusOdometer(busId, newOdo) {
       if (!canEditMaintenance()) return;
       const odo = Math.max(0, Number(newOdo) || 0);
