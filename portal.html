@@ -4633,9 +4633,8 @@ function printPreTripLogs() {
       const startOfDay = new Date(`${selectedDate}T00:00:00`).toISOString();
       const endOfDay = new Date(`${selectedDate}T23:59:59.999`).toISOString();
 
-      const [{ data: logs, error: logsErr }, { data: devices }] = await Promise.all([
-        sb.from("ride_logs")
-          .select("id, bus_number, period, event_type, scanned_at, student_id, device_id, students(first_name, last_name, student_code)")
+      const [{ data: logs, error: logsErr }, { data: devices }] = await Promise.all([sb.from("ride_logs")
+  .select("id, bus_number, period, event_type, scanned_at, student_id, device_id, students(first_name, last_name, student_code, am_route, pm_route)")
           .eq("district_id", currentDistrict.id)
           .gte("scanned_at", startOfDay)
           .lte("scanned_at", endOfDay)
@@ -4660,7 +4659,15 @@ function printPreTripLogs() {
         const studentName = row.students
           ? `${row.students.first_name} ${row.students.last_name} (${row.students.student_code})`
           : "Unknown Student";
+const s = row.students;
+const studentName = s
+  ? `${s.first_name || ""} ${s.last_name || ""} (${s.student_code || ""})`.trim()
+  : "Unknown Student";
 
+const isPm = String(row.period || "").toUpperCase() === "PM";
+const assignedRoute = s
+  ? (isPm ? (s.pm_route || s.am_route) : (s.am_route || s.pm_route)) || "Unassigned"
+  : "Unassigned";
         if (!busMap[bus]) {
           busMap[bus] = {
             bus,
