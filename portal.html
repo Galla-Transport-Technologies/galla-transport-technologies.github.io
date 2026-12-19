@@ -4573,7 +4573,7 @@ function printPreTripLogs() {
         : `<tr><td colspan="4" style="color:#94a3b8;">No bus activity recorded for ${escapeHtml(currentDateLabel)}.</td></tr>`;
     }
 
-    /* --- DAILY LOGS --- */
+   /* --- DAILY LOGS --- */
     function resetScanPage() { currentPage = 1; renderScans(); }
     function changeScanPage(delta) { currentPage += delta; renderScans(); }
 
@@ -4592,6 +4592,7 @@ function printPreTripLogs() {
         if (!q) return true;
         return (
           String(s.student || "").toLowerCase().includes(q) ||
+          String(s.assignedRoute || "").toLowerCase().includes(q) ||
           String(s.event || "").toLowerCase().includes(q) ||
           String(s.bus || "").toLowerCase().includes(q) ||
           String(s.period || "").toLowerCase().includes(q)
@@ -4617,7 +4618,10 @@ function printPreTripLogs() {
         ? pageRows.map(s => `
             <tr>
               <td>${escapeHtml(new Date(s.time).toLocaleTimeString())}</td>
-              <td>${escapeHtml(s.student || "-")}</td>
+              <td>
+                <div>${escapeHtml(s.student || "-")}</div>
+                <div style="font-size: 0.8rem; opacity: 0.75;">Route: ${escapeHtml(s.assignedRoute || "Unassigned")}</div>
+              </td>
               <td>${escapeHtml(s.event || "-")}</td>
               <td>${escapeHtml(s.period || "-")}</td>
               <td>${escapeHtml(s.bus || "-")}</td>
@@ -4633,8 +4637,9 @@ function printPreTripLogs() {
       const startOfDay = new Date(`${selectedDate}T00:00:00`).toISOString();
       const endOfDay = new Date(`${selectedDate}T23:59:59.999`).toISOString();
 
-      const [{ data: logs, error: logsErr }, { data: devices }] = await Promise.all([sb.from("ride_logs")
-  .select("id, bus_number, period, event_type, scanned_at, student_id, device_id, students(first_name, last_name, student_code, am_route, pm_route)")
+      const [{ data: logs, error: logsErr }, { data: devices }] = await Promise.all([
+        sb.from("ride_logs")
+          .select("id, bus_number, period, event_type, scanned_at, student_id, device_id, students(first_name, last_name, student_code, am_route, pm_route)")
           .eq("district_id", currentDistrict.id)
           .gte("scanned_at", startOfDay)
           .lte("scanned_at", endOfDay)
@@ -4656,18 +4661,16 @@ function printPreTripLogs() {
       const busMap = {};
       const mappedScans = (logs || []).map(row => {
         const bus = String(row.bus_number || "-").replace(/^bus\s*/i, "").trim();
-        const studentName = row.students
-          ? `${row.students.first_name} ${row.students.last_name} (${row.students.student_code})`
+        const s = row.students;
+        const studentName = s
+          ? `${s.first_name || ""} ${s.last_name || ""} (${s.student_code || ""})`.trim()
           : "Unknown Student";
-const s = row.students;
-const studentName = s
-  ? `${s.first_name || ""} ${s.last_name || ""} (${s.student_code || ""})`.trim()
-  : "Unknown Student";
 
-const isPm = String(row.period || "").toUpperCase() === "PM";
-const assignedRoute = s
-  ? (isPm ? (s.pm_route || s.am_route) : (s.am_route || s.pm_route)) || "Unassigned"
-  : "Unassigned";
+        const isPm = String(row.period || "").toUpperCase() === "PM";
+        const assignedRoute = s
+          ? (isPm ? (s.pm_route || s.am_route) : (s.am_route || s.pm_route)) || "Unassigned"
+          : "Unassigned";
+
         if (!busMap[bus]) {
           busMap[bus] = {
             bus,
@@ -4684,6 +4687,7 @@ const assignedRoute = s
         return {
           time: row.scanned_at,
           student: studentName,
+          assignedRoute,
           event: row.event_type,
           period: row.period,
           bus
@@ -4710,7 +4714,7 @@ const assignedRoute = s
       renderBusTable();
       renderScans();
     }
-
+    
     /* --- STUDENT ROSTER EDITOR --- */
     const STUDENT_SELECT_COLUMNS = [
       "id",
