@@ -471,9 +471,77 @@
               <button type="button" id="mapLayerToggleBtn" class="btn-secondary" onclick="toggleMapLayer()">Satellite View</button>
               <button type="button" id="clearWaypointsBtn" class="btn-secondary" onclick="clearRouteWaypoints()" disabled>Clear Route Waypoints</button>
               <button type="button" id="saveRouteBtn" onclick="saveCurrentRoute()" disabled>Save Route</button>
+              <button type="button" id="openTripModalBtn" class="btn-warning" onclick="openTripRouteModal()">+ Field Trip / Sports</button>
             </div>
           </div>
-
+<!-- FIELD TRIP & SPORTS ROUTE MODAL -->
+<div id="tripRouteModal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width: 600px;">
+    <h2 style="margin-top:0;">Schedule Field Trip / Sports Route</h2>
+    <input type="hidden" id="tr_id" />
+    <div class="field-row-2">
+      <div class="field-group">
+        <label for="tr_name">Trip / Event Name *</label>
+        <input type="text" id="tr_name" placeholder="e.g. Varsity Basketball @ Kirksville" />
+      </div>
+      <div class="field-group">
+        <label for="tr_type">Trip Type</label>
+        <select id="tr_type">
+          <option value="sports">Sports / Athletics</option>
+          <option value="field_trip">Field Trip</option>
+          <option value="other">Activity / Other</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row-2">
+      <div class="field-group">
+        <label for="tr_bus">Bus Number *</label>
+        <input type="text" id="tr_bus" placeholder="e.g. 7" />
+      </div>
+      <div class="field-group">
+        <label for="tr_date">Trip Date *</label>
+        <input type="date" id="tr_date" />
+      </div>
+    </div>
+    <div class="field-row-2">
+      <div class="field-group">
+        <label for="tr_depart">Departure Time</label>
+        <input type="time" id="tr_depart" />
+      </div>
+      <div class="field-group">
+        <label for="tr_return">Est. Return Time</label>
+        <input type="time" id="tr_return" />
+      </div>
+    </div>
+    <div class="field-group">
+      <label for="tr_origin">Origin Address</label>
+      <input type="text" id="tr_origin" value="Macon R-1 School District, Macon, MO" />
+    </div>
+    <div class="field-group">
+      <label for="tr_dest">Destination Address *</label>
+      <input type="text" id="tr_dest" placeholder="e.g. 1800 S Cottage Grove Ave, Kirksville, MO 63501" />
+    </div>
+    <div class="field-row-2">
+      <div class="field-group">
+        <label for="tr_driver">Driver Name</label>
+        <input type="text" id="tr_driver" placeholder="Optional" />
+      </div>
+      <div class="field-group">
+        <label for="tr_contact">Coach / Sponsor Contact</label>
+        <input type="text" id="tr_contact" placeholder="Optional" />
+      </div>
+    </div>
+    <div class="field-group">
+      <label for="tr_notes">Notes</label>
+      <textarea id="tr_notes" rows="2" placeholder="Drop-off gate, parking notes, etc."></textarea>
+    </div>
+    <div id="tripRouteError" class="error"></div>
+    <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+      <button type="button" class="btn-secondary" onclick="closeTripRouteModal()">Cancel</button>
+      <button type="button" id="saveTripRouteBtn" class="btn-success" onclick="saveTripRoute()">Save Trip Route</button>
+    </div>
+  </div>
+</div>
           <!-- Step 2: Backward Start-Time & Schedule Controls -->
           <div class="schedule-controls">
             <label for="targetArrivalInput">
@@ -1385,7 +1453,121 @@
         sessionStorage.setItem(OSRM_LEG_CACHE_PREFIX + key, JSON.stringify(legData));
       } catch {}
     }
+let allTripRoutes = [];
 
+function openTripRouteModal(tripId = null) {
+  if (!canEditRoutes()) return;
+  const errEl = document.getElementById("tripRouteError");
+  if (errEl) errEl.textContent = "";
+
+  const t = tripId ? allTripRoutes.find(x => String(x.id) === String(tripId)) : null;
+  document.getElementById("tr_id").value = t ? t.id : "";
+  document.getElementById("tr_name").value = t ? (t.trip_name || "") : "";
+  document.getElementById("tr_type").value = t ? (t.trip_type || "sports") : "sports";
+  document.getElementById("tr_bus").value = t ? (t.bus_number || "") : "";
+  document.getElementById("tr_date").value = t ? (t.trip_date || "") : new Date().toLocaleDateString("en-CA");
+  document.getElementById("tr_depart").value = t ? (t.departure_time || "") : "";
+  document.getElementById("tr_return").value = t ? (t.return_time || "") : "";
+  document.getElementById("tr_origin").value = t ? (t.origin_address || "") : "Macon R-1 School District, Macon, MO";
+  document.getElementById("tr_dest").value = t ? (t.destination_address || "") : "";
+  document.getElementById("tr_driver").value = t ? (t.driver_name || "") : "";
+  document.getElementById("tr_contact").value = t ? (t.coach_contact || "") : "";
+  document.getElementById("tr_notes").value = t ? (t.notes || "") : "";
+
+  document.getElementById("tripRouteModal").classList.remove("hidden");
+}
+
+function closeTripRouteModal() {
+  document.getElementById("tripRouteModal").classList.add("hidden");
+}
+
+async function geocodeAddressNominatim(address) {
+  const q = encodeURIComponent(address);
+  const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&q=${q}`, {
+    headers: { "Accept": "application/json" }
+  });
+  if (!res.ok) return null;
+  const rows = await res.json();
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  return { lat: Number(Number(rows[0].lat).toFixed(6)), lng: Number(Number(rows[0].lon).toFixed(6)) };
+}
+
+async function saveTripRoute() {
+  if (!canEditRoutes() || !currentDistrict) return;
+  const errEl = document.getElementById("tripRouteError");
+  const btn = document.getElementById("saveTripRouteBtn");
+  errEl.textContent = "";
+
+  const tripId = document.getElementById("tr_id").value.trim();
+  const trip_name = document.getElementById("tr_name").value.trim();
+  const trip_type = document.getElementById("tr_type").value;
+  const bus_number = normalizeLiveBusNumber(document.getElementById("tr_bus").value);
+  const trip_date = document.getElementById("tr_date").value;
+  const departure_time = document.getElementById("tr_depart").value || null;
+  const return_time = document.getElementById("tr_return").value || null;
+  const origin_address = document.getElementById("tr_origin").value.trim() || "Macon R-1 School District, Macon, MO";
+  const destination_address = document.getElementById("tr_dest").value.trim();
+  const driver_name = document.getElementById("tr_driver").value.trim() || null;
+  const coach_contact = document.getElementById("tr_contact").value.trim() || null;
+  const notes = document.getElementById("tr_notes").value.trim() || null;
+
+  if (!trip_name || !bus_number || !trip_date || !destination_address) {
+    errEl.textContent = "Trip Name, Bus Number, Date, and Destination Address are required.";
+    return;
+  }
+
+  btn.disabled = true;
+  const [originGeo, destGeo] = await Promise.all([
+    geocodeAddressNominatim(origin_address),
+    geocodeAddressNominatim(destination_address)
+  ]);
+
+  const payload = {
+    district_id: currentDistrict.id,
+    trip_name,
+    trip_type,
+    bus_number,
+    trip_date,
+    departure_time,
+    return_time,
+    origin_address,
+    origin_lat: originGeo?.lat ?? null,
+    origin_lng: originGeo?.lng ?? null,
+    destination_address,
+    destination_lat: destGeo?.lat ?? null,
+    destination_lng: destGeo?.lng ?? null,
+    driver_name,
+    coach_contact,
+    notes,
+    updated_at: new Date().toISOString()
+  };
+
+  const { error } = tripId
+    ? await sb.from("trip_routes").update(payload).eq("id", tripId)
+    : await sb.from("trip_routes").insert(payload);
+
+  btn.disabled = false;
+
+  if (error) {
+    errEl.textContent = "Failed to save trip route: " + error.message;
+    return;
+  }
+
+  closeTripRouteModal();
+  await loadTripRoutes();
+}
+
+async function loadTripRoutes() {
+  if (!currentDistrict) return;
+  const { data, error } = await sb
+    .from("trip_routes")
+    .select("*")
+    .eq("district_id", currentDistrict.id)
+    .order("trip_date", { ascending: true })
+    .order("departure_time", { ascending: true });
+
+  if (!error) allTripRoutes = data || [];
+}
     async function fetchOsrmLeg(ptA, ptB) {
       const key = buildOsrmLegKey(ptA, ptB);
       const cached = getCachedOsrmLeg(key);
