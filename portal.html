@@ -48,7 +48,7 @@
     .roster-table th.sticky-col-2, .roster-table td.sticky-col-2 { position: sticky; left: 132px; background: #1e293b; z-index: 2; box-shadow: 4px 0 6px -2px rgba(2, 6, 23, 0.55); }
     tr.bus-row { cursor: pointer; transition: background 0.15s; }
     tr.bus-row:hover { background: #273549; }
-    tr.bus-row.selected-bus { background: #1e3a8a; border-left: 4px solid #38bdf8; }
+    tr.bus-row.ed-bus { background: #1e3a8a; border-left: 4px solid #38bdf8; }
     .filter-pill { display: inline-flex; align-items: center; gap: 0.5rem; background: #1e3a8a; border: 1px solid #38bdf8; color: #e0f2fe; padding: 0.3rem 0.75rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
     .filter-pill button { background: transparent; color: #38bdf8; padding: 0 0.25rem; font-size: 1rem; line-height: 1; }
     .pagination { display: flex; align-items: center; justify-content: space-between; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
@@ -123,7 +123,7 @@
       margin: 0;
       font-weight: 600;
     }
-    .live-route-control select {
+    .live-route-control  {
       padding: 0.2rem 0.4rem;
       font-size: 0.84rem;
       border-color: #475569;
@@ -173,7 +173,7 @@
     .modal { background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 1.5rem; width: 100%; max-width: 560px; max-height: 90vh; overflow-y: auto; }
     .field-group { margin-bottom: 0.9rem; }
     .field-group label { display: block; color: #94a3b8; font-size: 0.85rem; margin-bottom: 0.3rem; }
-    .field-group input, .field-group select, .field-group textarea { width: 100%; box-sizing: border-box; }
+    .field-group input, .field-group , .field-group textarea { width: 100%; box-sizing: border-box; }
     .field-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
     .add-staff-row { display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: flex-end; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #334155; }
     .add-staff-field { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -651,7 +651,7 @@
                   <input type="checkbox" id="liveShowPlannedRouteCb" onchange="onLivePlannedRouteToggle()" style="width:auto;margin:0;cursor:pointer;" />
                   <span>Show Planned Route</span>
                 </label>
-                <select id="livePlannedPeriodSelect" onchange="onLivePlannedPeriodChange(this)" title="Fallback shift if tablet has not reported AM/PM" disabled>
+                <select id="livePlannedPeriodSelect" onchange="onLivePlannedPeriodChange(this)" title="Fallback shift if tablet has not reported AM/PM">
                   <option value="AM">AM</option>
                   <option value="PM">PM</option>
                   <option value="TRIP">TRIP</option>
