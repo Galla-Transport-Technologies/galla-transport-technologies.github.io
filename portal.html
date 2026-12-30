@@ -2371,19 +2371,38 @@ async function deleteTripRoute(tripId, tripName = "") {
         populateLiveFleetBusFilter();
       }
 
-      const busesToDraw = selectedBus
-        ? [{ busNum: selectedBus, period: resolveActiveRoutePeriod(selectedBus) }]
-        : isShowAllBuses
-          ? getAllKnownDistrictBuses().map(busNum => ({
-              busNum,
-              period: resolveActiveRoutePeriod(busNum)
-            }))
-          : Array.from(liveBusRowsByNumber.entries())
-              .filter(([, row]) => getLiveRowFreshness(row).status === "live")
-              .map(([busNum]) => ({
-                busNum,
-                period: resolveActiveRoutePeriod(busNum)
-              }));
+     const periodSelect = document.getElementById("livePlannedPeriodSelect");
+const selectedPeriod = normalizeRoutePeriod(periodSelect?.value) || "AM";
+
+if (selectedPeriod === "TRIP") {
+  if (!allTripRoutes || allTripRoutes.length === 0) {
+    if (typeof loadTripRoutes === "function") await loadTripRoutes();
+  }
+  const cleanBus = selectedBus ? normalizeLiveBusNumber(selectedBus) : "";
+  const tripsToDraw = (allTripRoutes || []).filter(t =>
+    (!cleanBus || normalizeLiveBusNumber(t.bus_number) === cleanBus) &&
+    Number(t.origin_lat) && Number(t.origin_lng) &&
+    Number(t.destination_lat) && Number(t.destination_lng)
+  );
+  for (const trip of tripsToDraw) {
+    const oLat = Number(trip.origin_lat), oLng = Number(trip.origin_lng);
+    const dLat = Number(trip.destination_lat), dLng = Number(trip.destination_lng);
+    const line = L.polyline([[oLat, oLng], [dLat, dLng]], {
+      color: "#f59e0b", weight: 5, dashArray: "10, 8"
+    }).addTo(livePlannedRouteLayerGroup);
+    livePlannedRouteCoords.push([oLat, oLng], [dLat, dLng]);
+    line.bindPopup(`<b>Trip:</b> ${escapeHtml(trip.trip_name || "")}<br>Bus #${escapeHtml(trip.bus_number || "")} — ${escapeHtml(trip.destination_address || "")}`);
+  }
+  return;
+}
+
+const busesToDraw = selectedBus
+  ? [{ busNum: selectedBus, period: selectedPeriod }]
+  : isShowAllBuses
+    ? getAllKnownDistrictBuses().map(busNum => ({ busNum, period: selectedPeriod }))
+    : Array.from(liveBusRowsByNumber.entries())
+        .filter(([, row]) => getLiveRowFreshness(row).status === "live")
+        .map(([busNum]) => ({ busNum, period: selectedPeriod }));
 
       const builtRoutes = await Promise.all(
         busesToDraw.map(async item => ({
