@@ -3180,7 +3180,25 @@ function printPreTripLogs() {
       document.getElementById("maintBusError").textContent = "";
       document.getElementById("maintBusModal").classList.remove("hidden");
     }
+function openEditMaintBusModal(busId) {
+      if (!canEditMaintenance()) return;
+      const b = maintFleet.find(item => String(item.id) === String(busId));
+      if (!b) {
+        const statusEl = document.getElementById("maintStatus");
+        if (statusEl) statusEl.textContent = "Could not find that bus record. Click Reload and try again.";
+        return;
+      }
 
+      document.getElementById("mb_district").value = b.district_name || "Macon R-1";
+      document.getElementById("mb_bus").value = b.bus_number || "";
+      document.getElementById("mb_ymm").value = b.year_make_model || "";
+      document.getElementById("mb_vin").value = b.vin || "";
+      document.getElementById("mb_odo").value = String(Number(b.current_odometer || 0));
+      document.getElementById("mb_status").value = b.service_status || "active";
+      document.getElementById("mb_notes").value = b.status_notes || "";
+      document.getElementById("maintBusError").textContent = "";
+      document.getElementById("maintBusModal").classList.remove("hidden");
+    }
     function closeMaintBusModal() {
       document.getElementById("maintBusModal").classList.add("hidden");
     }
