@@ -607,7 +607,7 @@
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">
               <h3 style="margin:0;font-size:1.05rem;">Scheduled Field Trips &amp; Sports Routes</h3>
               <div style="display:flex;gap:0.5rem;align-items:center;">
-                <button type="button" class="btn-sm btn-secondary" onclick="loadTripRoutes()">Reload Trips</button>
+                <button type="button" class="btn-sm btn-secondary" onclick="">Reload Trips</button>
                 <button type="button" class="btn-sm btn-warning" onclick="openTripRouteModal()">+ New Trip</button>
               </div>
             </div>
@@ -1597,7 +1597,73 @@ async function loadTripRoutes() {
     .order("trip_date", { ascending: true })
     .order("departure_time", { ascending: true });
 
-  if (!error) allTripRoutes = data || [];
+  if (!error) {
+    allTripRoutes = data || [];
+    renderTripRoutes();
+  }
+}
+
+function renderTripRoutes() {
+  const tbody = document.getElementById("tripRoutesTbody");
+  if (!tbody) return;
+
+  if (!allTripRoutes.length) {
+    tbody.innerHTML = `<tr><td colspan="7" style="color:#94a3b8;">No field trips or sports routes scheduled yet.</td></tr>`;
+    return;
+  }
+
+  const editable = typeof canEditRoutes === "function" ? canEditRoutes() : false;
+  tbody.innerHTML = allTripRoutes.map(t => {
+    const timeRange = [t.departure_time, t.return_time].filter(Boolean).join(" – ") || "Time TBD";
+    const typeLabel = t.trip_type === "sports" ? "Sports" : t.trip_type === "field_trip" ? "Field Trip" : "Other";
+    const busArg = typeof jsStringLiteral === "function" ? jsStringLiteral(t.bus_number) : JSON.stringify(t.bus_number || "");
+    const idArg = typeof jsStringLiteral === "function" ? jsStringLiteral(t.id) : JSON.stringify(t.id || "");
+    const nameArg = typeof jsStringLiteral === "function" ? jsStringLiteral(t.trip_name) : JSON.stringify(t.trip_name || "");
+    const esc = typeof escapeHtml === "function" ? escapeHtml : (v => String(v ?? ""));
+
+    return `
+      <tr>
+        <td><strong>${esc(t.trip_date || "")}</strong><br><span style="color:#94a3b8;font-size:0.8rem;">${esc(timeRange)}</span></td>
+        <td><strong>${esc(t.trip_name || "")}</strong>${t.notes ? `<div style="font-size:0.78rem;color:#94a3b8;">${esc(t.notes)}</div>` : ""}</td>
+        <td>${esc(typeLabel)}</td>
+        <td><strong>Bus #${esc(t.bus_number || "")}</strong></td>
+        <td style="white-space:normal;max-width:240px;">${esc(t.destination_address || "")}</td>
+        <td>${esc(t.driver_name || "—")}${t.coach_contact ? `<div style="font-size:0.78rem;color:#94a3b8;">${esc(t.coach_contact)}</div>` : ""}</td>
+        <td>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            <button type="button" class="btn-sm btn-secondary" onclick='viewTripOnMap(${busArg})'>View Map</button>
+            ${editable ? `<button type="button" class="btn-sm" onclick='openTripRouteModal(${idArg})'>Edit</button>` : ""}
+            ${editable ? `<button type="button" class="btn-sm btn-danger" onclick='deleteTripRoute(${idArg}, ${nameArg})'>Delete</button>` : ""}
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+async function viewTripOnMap(busNum) {
+  const busSel = document.getElementById("mapBusSelect");
+  const periodSel = document.getElementById("mapPeriodSelect");
+  const cleanBus = typeof normalizeLiveBusNumber === "function" ? normalizeLiveBusNumber(busNum) : String(busNum || "").trim();
+  if (busSel && cleanBus) busSel.value = cleanBus;
+  if (periodSel) periodSel.value = "TRIP";
+  if (typeof renderRouteMap === "function") await renderRouteMap();
+  document.getElementById("routeMap")?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function deleteTripRoute(tripId, tripName = "") {
+  if (!(typeof canEditRoutes === "function" && canEditRoutes()) || !currentDistrict) return;
+  if (!confirm(`Delete trip route "${tripName || "this trip"}"?`)) return;
+  const { error } = await sb
+    .from("trip_routes")
+    .delete()
+    .eq("district_id", currentDistrict.id)
+    .eq("id", tripId);
+  if (error) {
+    alert("Failed to delete trip route: " + error.message);
+    return;
+  }
+  await loadTripRoutes();
 }
     async function fetchOsrmLeg(ptA, ptB) {
       const key = buildOsrmLegKey(ptA, ptB);
