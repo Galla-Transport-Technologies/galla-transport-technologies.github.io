@@ -5453,14 +5453,18 @@ document.getElementById("maintAddDistrictBtn")?.classList.toggle("hidden", !isSu
       }
     }
 
-    function initOrRenderMap() {
-      loadTripRoutes();
+    async function initOrRenderMap() {
+      await loadTripRoutes();
       const busSelect = document.getElementById("mapBusSelect");
       const currentVal = busSelect.value;
       const buses = new Set();
 
       allStudents.forEach(s => {
         [...parseBusList(s.am_route), ...parseBusList(s.pm_route)].forEach(b => buses.add(b));
+      });
+      allTripRoutes.forEach(t => {
+        const b = normalizeLiveBusNumber(t.bus_number);
+        if (b) buses.add(b);
       });
 
       const sortedBuses = Array.from(buses).sort((a, b) => Number(a) - Number(b) || a.localeCompare(b));
@@ -6268,12 +6272,58 @@ async function geocodeAndOpenStopModal() {
 
       const selectedBus = document.getElementById("mapBusSelect").value;
       const period = document.getElementById("mapPeriodSelect").value;
-      const isPm = period === "PM";
       const summaryEl = document.getElementById("mapSummary");
       const saveBtn = document.getElementById("saveRouteBtn");
       const clearWpBtn = document.getElementById("clearWaypointsBtn");
       const scheduleSection = document.getElementById("routeScheduleSection");
 
+      if (period === "TRIP") {
+        if (allTripRoutes.length === 0) await loadTripRoutes();
+        const cleanBus = normalizeLiveBusNumber(selectedBus);
+        const trip = allTripRoutes.find(t =>
+          normalizeLiveBusNumber(t.bus_number) === cleanBus &&
+          t.origin_lat != null && t.origin_lng != null &&
+          t.destination_lat != null && t.destination_lng != null
+        );
+
+        saveBtn.disabled = true;
+        clearWpBtn.disabled = true;
+        scheduleSection.classList.add("hidden");
+
+        if (!trip) {
+          summaryEl.textContent = `No geocoded field trip / sports route found for Bus ${cleanBus || selectedBus}. Use "+ Field Trip / Sports" below to add one.`;
+          return;
+        }
+
+        const ptA = { lat: Number(trip.origin_lat), lng: Number(trip.origin_lng) };
+        const ptB = { lat: Number(trip.destination_lat), lng: Number(trip.destination_lng) };
+        const leg = await fetchOsrmLeg(ptA, ptB);
+        const coords = leg && leg.coords.length ? leg.coords : [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
+
+        L.polyline(coords, {
+          renderer: routeCanvasRenderer,
+          color: "#f59e0b",
+          weight: 6,
+          opacity: 0.92
+        }).addTo(routeLayerGroup);
+
+        L.marker([ptA.lat, ptA.lng], {
+          icon: L.divIcon({ className: "", html: `<div class="stop-pin" style="background:#059669;">S</div>`, iconSize: [26, 26], iconAnchor: [13, 13] })
+        }).bindPopup(`<strong>Origin</strong><br>${escapeHtml(trip.origin_address)}`).addTo(routeLayerGroup);
+
+        L.marker([ptB.lat, ptB.lng], {
+          icon: L.divIcon({ className: "", html: `<div class="stop-pin" style="background:#dc2626;">D</div>`, iconSize: [26, 26], iconAnchor: [13, 13] })
+        }).bindPopup(`<strong>${escapeHtml(trip.trip_name)}</strong><br>${escapeHtml(trip.destination_address)}`).addTo(routeLayerGroup);
+
+        const durText = leg?.durationSec ? ` — Est. drive: ${formatDurationShort(leg.durationSec)}` : "";
+        summaryEl.textContent = `Trip Route: ${trip.trip_name} (Bus #${trip.bus_number})${durText}`;
+        if (!skipFitBounds) {
+          routeMapInstance.fitBounds(L.latLngBounds(coords), { padding: [50, 50], maxZoom: 14 });
+        }
+        return;
+      }
+
+      const isPm = period === "PM";
       if (!selectedBus) {
         summaryEl.textContent = "No bus routes found in student roster yet.";
         saveBtn.disabled = true;
