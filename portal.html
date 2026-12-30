@@ -2633,8 +2633,7 @@ allDistricts = distRes.error ? [] : (distRes.data || []);
       if (!sel) return;
       const current = sel.value;
      const districtSet = new Set([
-  "Macon R-1",
-  ...allDistricts.map(d => d.name),
+    ...allDistricts.map(d => d.name),
   ...maintFleet.map(b => b.district_name),
   ...maintWorkOrders.map(w => w.district_name),
   ...maintDefects.map(d => d.district_name),
