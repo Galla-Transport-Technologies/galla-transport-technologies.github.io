@@ -5403,6 +5403,7 @@ document.getElementById("maintAddDistrictBtn")?.classList.toggle("hidden", !isSu
     }
 
     function initOrRenderMap() {
+      loadTripRoutes();
       const busSelect = document.getElementById("mapBusSelect");
       const currentVal = busSelect.value;
       const buses = new Set();
