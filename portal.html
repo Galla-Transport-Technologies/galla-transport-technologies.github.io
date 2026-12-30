@@ -1485,6 +1485,7 @@
       } catch {}
     }
 let allTripRoutes = [];
+let activeTripRouteId = null;
 
 function openTripRouteModal(tripId = null) {
   if (!canEditRoutes()) return;
@@ -1612,23 +1613,28 @@ function renderTripRoutes() {
     return;
   }
 
-  const editable = canEditRoutes();
+  const editable = typeof canEditRoutes === "function" ? canEditRoutes() : false;
   tbody.innerHTML = allTripRoutes.map(t => {
     const timeRange = [t.departure_time, t.return_time].filter(Boolean).join(" – ") || "Time TBD";
     const typeLabel = t.trip_type === "sports" ? "Sports" : t.trip_type === "field_trip" ? "Field Trip" : "Other";
+    const busArg = typeof jsStringLiteral === "function" ? jsStringLiteral(t.bus_number) : JSON.stringify(t.bus_number || "");
+    const idArg = typeof jsStringLiteral === "function" ? jsStringLiteral(t.id) : JSON.stringify(t.id || "");
+    const nameArg = typeof jsStringLiteral === "function" ? jsStringLiteral(t.trip_name) : JSON.stringify(t.trip_name || "");
+    const esc = typeof escapeHtml === "function" ? escapeHtml : (v => String(v ?? ""));
+
     return `
       <tr>
-        <td><strong>${escapeHtml(t.trip_date || "")}</strong><br><span style="color:#94a3b8;font-size:0.8rem;">${escapeHtml(timeRange)}</span></td>
-        <td><strong>${escapeHtml(t.trip_name || "")}</strong>${t.notes ? `<div style="font-size:0.78rem;color:#94a3b8;">${escapeHtml(t.notes)}</div>` : ""}</td>
-        <td>${escapeHtml(typeLabel)}</td>
-        <td><strong>Bus #${escapeHtml(t.bus_number || "")}</strong></td>
-        <td style="white-space:normal;max-width:240px;">${escapeHtml(t.destination_address || "")}</td>
-        <td>${escapeHtml(t.driver_name || "—")}${t.coach_contact ? `<div style="font-size:0.78rem;color:#94a3b8;">${escapeHtml(t.coach_contact)}</div>` : ""}</td>
+        <td><strong>${esc(t.trip_date || "")}</strong><br><span style="color:#94a3b8;font-size:0.8rem;">${esc(timeRange)}</span></td>
+        <td><strong>${esc(t.trip_name || "")}</strong>${t.notes ? `<div style="font-size:0.78rem;color:#94a3b8;">${esc(t.notes)}</div>` : ""}</td>
+        <td>${esc(typeLabel)}</td>
+        <td><strong>Bus #${esc(t.bus_number || "")}</strong></td>
+        <td style="white-space:normal;max-width:240px;">${esc(t.destination_address || "")}</td>
+        <td>${esc(t.driver_name || "—")}${t.coach_contact ? `<div style="font-size:0.78rem;color:#94a3b8;">${esc(t.coach_contact)}</div>` : ""}</td>
         <td>
           <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
-            <button type="button" class="btn-sm btn-secondary" onclick='viewTripOnMap(${jsStringLiteral(t.bus_number)})'>View Map</button>
-            ${editable ? `<button type="button" class="btn-sm" onclick='openTripRouteModal(${jsStringLiteral(t.id)})'>Edit</button>` : ""}
-            ${editable ? `<button type="button" class="btn-sm btn-danger" onclick='deleteTripRoute(${jsStringLiteral(t.id)}, ${jsStringLiteral(t.trip_name)})'>Delete</button>` : ""}
+            <button type="button" class="btn-sm btn-secondary" onclick='viewTripOnMap(${busArg}, ${idArg})'>View Map</button>
+            ${editable ? `<button type="button" class="btn-sm" onclick='openTripRouteModal(${idArg})'>Edit</button>` : ""}
+            ${editable ? `<button type="button" class="btn-sm btn-danger" onclick='deleteTripRoute(${idArg}, ${nameArg})'>Delete</button>` : ""}
           </div>
         </td>
       </tr>
@@ -1636,18 +1642,21 @@ function renderTripRoutes() {
   }).join("");
 }
 
-async function viewTripOnMap(busNum) {
+async function viewTripOnMap(busNum, tripId = null) {
+  activeTripRouteId = tripId ? String(tripId) : null;
+  if (typeof switchTab === "function") switchTab("map");
+  if (!routeMapInstance) await initOrRenderMap();
   const busSel = document.getElementById("mapBusSelect");
   const periodSel = document.getElementById("mapPeriodSelect");
-  const cleanBus = normalizeLiveBusNumber(busNum);
+  const cleanBus = typeof normalizeLiveBusNumber === "function" ? normalizeLiveBusNumber(busNum) : String(busNum || "").trim();
   if (busSel && cleanBus) busSel.value = cleanBus;
   if (periodSel) periodSel.value = "TRIP";
-  await renderRouteMap();
+  if (typeof renderRouteMap === "function") await renderRouteMap();
   document.getElementById("routeMap")?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 async function deleteTripRoute(tripId, tripName = "") {
-  if (!canEditRoutes() || !currentDistrict) return;
+  if (!(typeof canEditRoutes === "function" && canEditRoutes()) || !currentDistrict) return;
   if (!confirm(`Delete trip route "${tripName || "this trip"}"?`)) return;
   const { error } = await sb
     .from("trip_routes")
@@ -1999,7 +2008,7 @@ async function deleteTripRoute(tripId, tripName = "") {
 
     function normalizeRoutePeriod(val) {
       const upper = String(val || "").trim().toUpperCase();
-      if (upper === "AM" || upper === "PM") return upper;
+      if (upper === "AM" || upper === "PM" || upper === "TRIP") return upper;
       return null;
     }
 
@@ -6337,11 +6346,12 @@ async function geocodeAndOpenStopModal() {
       if (!allTripRoutes.length) await loadTripRoutes();
 
       const cleanBus = normalizeLiveBusNumber(selectedBus);
-      const trip = allTripRoutes.find(t =>
-        normalizeLiveBusNumber(t.bus_number) === cleanBus &&
-        t.origin_lat != null && t.origin_lng != null &&
-        t.destination_lat != null && t.destination_lng != null
-      );
+      const trip = (activeTripRouteId && allTripRoutes.find(t => String(t.id) === activeTripRouteId))
+        || allTripRoutes.find(t =>
+          normalizeLiveBusNumber(t.bus_number) === cleanBus &&
+          t.origin_lat != null && t.origin_lng != null &&
+          t.destination_lat != null && t.destination_lng != null
+        );
 
       routeLayerGroup.clearLayers();
 
