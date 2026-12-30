@@ -2139,6 +2139,26 @@ async function loadTripRoutes() {
     }
 
     async function buildRoutePolylineLatLngs(busNum, period) {
+      if (period === "TRIP") {
+        if (allTripRoutes.length === 0) await loadTripRoutes();
+        const cleanBus = normalizeLiveBusNumber(busNum);
+        const trip = allTripRoutes.find(t =>
+          normalizeLiveBusNumber(t.bus_number) === cleanBus &&
+          t.origin_lat != null && t.origin_lng != null &&
+          t.destination_lat != null && t.destination_lng != null
+        );
+        if (!trip) return { coords: [], usedRoadRouting: false, stopCount: 0, pointCount: 0 };
+
+        const leg = await fetchOsrmLeg(
+          { lat: Number(trip.origin_lat), lng: Number(trip.origin_lng) },
+          { lat: Number(trip.destination_lat), lng: Number(trip.destination_lng) }
+        );
+        const coords = leg && leg.coords.length
+          ? leg.coords
+          : [[Number(trip.origin_lat), Number(trip.origin_lng)], [Number(trip.destination_lat), Number(trip.destination_lng)]];
+        return { coords, usedRoadRouting: Boolean(leg), stopCount: 2, pointCount: 2 };
+      }
+
       const { groupedStops, orderedPoints } = getOrderedRoutePointsForBus(busNum, period);
       const stopCount = groupedStops.filter(g => g.pointType === "student").length;
       if (orderedPoints.length === 0) {
