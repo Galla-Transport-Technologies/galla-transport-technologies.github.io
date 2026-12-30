@@ -600,6 +600,35 @@
               </table>
             </div>
           </div>
+
+          <!-- Field Trips & Sports Routes List -->
+          <div id="tripRoutesSection" style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #334155;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.5rem;">
+              <h3 style="margin:0;font-size:1.05rem;">Scheduled Field Trips &amp; Sports Routes</h3>
+              <div style="display:flex;gap:0.5rem;align-items:center;">
+                <button type="button" class="btn-sm btn-secondary" onclick="loadTripRoutes()">Reload Trips</button>
+                <button type="button" class="btn-sm btn-warning" onclick="openTripRouteModal()">+ New Trip</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date / Time</th>
+                    <th>Trip / Event</th>
+                    <th>Type</th>
+                    <th>Bus</th>
+                    <th>Destination</th>
+                    <th>Driver / Contact</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="tripRoutesTbody">
+                  <tr><td colspan="7" style="color:#94a3b8;">No field trips or sports routes scheduled yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
