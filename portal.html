@@ -651,10 +651,9 @@
                   <input type="checkbox" id="liveShowPlannedRouteCb" onchange="onLivePlannedRouteToggle()" style="width:auto;margin:0;cursor:pointer;" />
                   <span>Show Planned Route</span>
                 </label>
-                <select id="livePlannedPeriodSelect" onchange="renderLivePlannedRouteOverlay()" title="Fallback shift if tablet has not reported AM/PM/TRIP" disabled>
+                <select id="livePlannedPeriodSelect" onchange="renderLivePlannedRouteOverlay()" title="Fallback shift if tablet has not reported AM/PM" disabled>
                   <option value="AM">AM</option>
                   <option value="PM">PM</option>
-                  <option value="TRIP">TRIP</option>
                 </select>
               </div>
               <button type="button" class="btn-secondary" onclick="centerLiveFleetView()">Center on Buses</button>
@@ -2228,6 +2227,56 @@ async function loadTripRoutes() {
       return { coords: combinedLatLngs, usedRoadRouting, stopCount, pointCount: groupedStops.length };
     }
 
+    async function renderLiveTripOverlayForBus(busNum) {
+      if (!liveFleetMapInstance || !livePlannedRouteLayerGroup) return;
+      if (!allTripRoutes.length) await loadTripRoutes();
+
+      const cleanBus = normalizeLiveBusNumber(busNum);
+      const todayStr = new Date().toLocaleDateString("en-CA");
+      const hasTripCoordinates = trip =>
+        trip.origin_lat != null && trip.origin_lng != null &&
+        trip.destination_lat != null && trip.destination_lng != null;
+      const trip =
+        allTripRoutes.find(t =>
+          normalizeLiveBusNumber(t.bus_number) === cleanBus &&
+          t.trip_date === todayStr &&
+          hasTripCoordinates(t)
+        ) ||
+        allTripRoutes.find(t =>
+          normalizeLiveBusNumber(t.bus_number) === cleanBus &&
+          hasTripCoordinates(t)
+        );
+
+      if (!trip) return;
+
+      const ptA = { lat: Number(trip.origin_lat), lng: Number(trip.origin_lng) };
+      const ptB = { lat: Number(trip.destination_lat), lng: Number(trip.destination_lng) };
+      const leg = await fetchOsrmLeg(ptA, ptB);
+      const coords = leg && leg.coords.length
+        ? leg.coords
+        : [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
+
+      L.polyline(coords, {
+        renderer: livePlannedCanvasRenderer,
+        color: "#f59e0b",
+        weight: 5,
+        opacity: 0.9,
+        dashArray: "10, 6"
+      })
+        .bindPopup(`<strong>Trip: ${escapeHtml(trip.trip_name)}</strong><br>Bus #${escapeHtml(trip.bus_number)} → ${escapeHtml(trip.destination_address)}`)
+        .addTo(livePlannedRouteLayerGroup);
+
+      L.marker([ptA.lat, ptA.lng], {
+        icon: L.divIcon({ className: "", html: `<div class="stop-pin" style="background:#059669;">S</div>`, iconSize: [26, 26], iconAnchor: [13, 13] })
+      }).bindPopup(`<strong>Start</strong><br>${escapeHtml(trip.origin_address)}`).addTo(livePlannedRouteLayerGroup);
+
+      L.marker([ptB.lat, ptB.lng], {
+        icon: L.divIcon({ className: "", html: `<div class="stop-pin" style="background:#dc2626;">D</div>`, iconSize: [26, 26], iconAnchor: [13, 13] })
+      }).bindPopup(`<strong>Destination</strong><br>${escapeHtml(trip.destination_address)}`).addTo(livePlannedRouteLayerGroup);
+
+      livePlannedRouteCoords.push(...coords);
+    }
+
     async function renderLivePlannedRouteOverlay() {
       if (!liveFleetMapInstance || !livePlannedRouteLayerGroup) return;
       livePlannedRouteLayerGroup.clearLayers();
@@ -2300,6 +2349,17 @@ async function loadTripRoutes() {
 
           livePlannedRouteCoords.push(...item.coords);
         }
+      }
+
+      if (!allTripRoutes.length) await loadTripRoutes();
+      const tripBuses = selectedBus
+        ? [selectedBus]
+        : Array.from(new Set([
+            ...busesToDraw.map(item => normalizeLiveBusNumber(item.busNum)),
+            ...allTripRoutes.map(t => normalizeLiveBusNumber(t.bus_number))
+          ].filter(Boolean)));
+      for (const busNum of tripBuses) {
+        await renderLiveTripOverlayForBus(busNum);
       }
     }
 
