@@ -2130,28 +2130,16 @@ async function deleteTripRoute(tripId, tripName = "") {
       syncLivePlannedRouteControls();
     }
 
-    function syncLivePlannedRouteControls() {
-      const rawVal = document.getElementById("liveFleetBusFilter")?.value || "";
-      const selectedBus = rawVal === "ALL" ? "" : normalizeLiveBusNumber(rawVal);
-      const cb = document.getElementById("liveShowPlannedRouteCb");
-      const periodSel = document.getElementById("livePlannedPeriodSelect");
-      if (!cb || !periodSel) return;
+   function syncLivePlannedRouteControls() {
+  const rawVal = document.getElementById("liveFleetBusFilter")?.value || "";
+  const selectedBus = rawVal === "ALL" ? "" : normalizeLiveBusNumber(rawVal);
+  const cb = document.getElementById("liveShowPlannedRouteCb");
+  const periodSel = document.getElementById("livePlannedPeriodSelect");
+  if (!cb || !periodSel) return;
 
-      cb.disabled = false;
-
-      if (selectedBus) {
-        const liveRow = liveBusRowsByNumber.get(selectedBus);
-        const appPeriod = normalizeRoutePeriod(liveRow?.route_mode);
-        if (appPeriod) {
-          periodSel.value = appPeriod;
-          activeRoutePeriod = appPeriod;
-        }
-        periodSel.disabled = !cb.checked || Boolean(appPeriod);
-      } else {
-        periodSel.disabled = !cb.checked;
-      }
-    }
-
+  cb.disabled = false;
+  periodSel.disabled = !cb.checked;
+}
     async function onLivePlannedPeriodChange(periodSelect) {
       const period = normalizeRoutePeriod(periodSelect.value) || "AM";
       activeRoutePeriod = period;
