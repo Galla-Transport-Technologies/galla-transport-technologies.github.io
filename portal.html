@@ -621,9 +621,10 @@
                   <input type="checkbox" id="liveShowPlannedRouteCb" onchange="onLivePlannedRouteToggle()" style="width:auto;margin:0;cursor:pointer;" />
                   <span>Show Planned Route</span>
                 </label>
-                <select id="livePlannedPeriodSelect" onchange="renderLivePlannedRouteOverlay()" title="Fallback shift if tablet has not reported AM/PM" disabled>
+                <select id="livePlannedPeriodSelect" onchange="renderLivePlannedRouteOverlay()" title="Fallback shift if tablet has not reported AM/PM/TRIP" disabled>
                   <option value="AM">AM</option>
                   <option value="PM">PM</option>
+                  <option value="TRIP">TRIP</option>
                 </select>
               </div>
               <button type="button" class="btn-secondary" onclick="centerLiveFleetView()">Center on Buses</button>
