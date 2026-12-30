@@ -626,6 +626,7 @@
                 <option value="ALL">All Districts</option>
                 <option value="Macon R-1">Macon R-1</option>
               </select>
+             <button type="button" id="maintDeleteDistrictBtn" class="btn-danger hidden" onclick="deleteSelectedDistrict()">Delete District</button>
               <button type="button" id="maintAddDistrictBtn" class="btn-secondary hidden" onclick="openAddDistrictModal()">+ Add District</button>
               <button type="button" id="maintAddBusBtn" class="btn-secondary" onclick="openMaintBusModal()">+ Add District Bus</button>
               <button type="button" id="maintAddPmBtn" class="btn-success" onclick="openMaintScheduleModal()">+ PM Schedule</button>
@@ -3251,6 +3252,56 @@ let allDistricts = [];
       const statusEl = document.getElementById("maintStatus");
       if (statusEl) statusEl.textContent = `Added district "${name}".`;
     }
+    async function deleteSelectedDistrict() {
+      if (!isSuperuser()) return;
+      const filterSel = document.getElementById("maintDistrictFilter");
+      const statusEl = document.getElementById("maintStatus");
+      const selectedName = filterSel?.value || "ALL";
+
+      if (!selectedName || selectedName === "ALL") {
+        if (statusEl) statusEl.textContent = "Select a specific district from the dropdown first before deleting.";
+        return;
+      }
+
+      if (currentDistrict && selectedName === currentDistrict.name) {
+        if (statusEl) statusEl.textContent = `Cannot delete your active home district ("${selectedName}").`;
+        return;
+      }
+
+      const match = allDistricts.find(d => d.name === selectedName);
+      if (!match) {
+        if (statusEl) statusEl.textContent = `District "${selectedName}" is not a deletable database record (it may still appear from existing fleet/logs).`;
+        return;
+      }
+
+      if (!confirm(`Permanently delete district "${match.name}"? This cannot be undone and may fail if students, users, or buses are still linked to it.`)) {
+        return;
+      }
+
+      const btn = document.getElementById("maintDeleteDistrictBtn");
+      if (btn) btn.disabled = true;
+
+      const { data, error } = await sb
+        .from("districts")
+        .delete()
+        .eq("id", match.id)
+        .select("id");
+
+      if (btn) btn.disabled = false;
+
+      if (error || !data || data.length === 0) {
+        if (statusEl) {
+          statusEl.textContent = "Failed to delete district: " + (error?.message || "Blocked by RLS or linked records.");
+        }
+        return;
+      }
+
+      allDistricts = allDistricts.filter(d => d.id !== match.id);
+      populateMaintDistrictFilter();
+      if (filterSel) filterSel.value = "ALL";
+      renderMaintenanceAll();
+      if (statusEl) statusEl.textContent = `Deleted district "${match.name}".`;
+    }
     // Maintenance Modals & Mutations
     function openMaintBusModal() {
       if (!canEditMaintenance()) return;
@@ -4308,7 +4359,7 @@ function openEditMaintBusModal(busId) {
         ? "Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates."
         : "Read-only roster view. Contact a dispatcher or district admin to request route or stop changes.";
 document.getElementById("maintAddDistrictBtn")?.classList.toggle("hidden", !isSuperuser());
-      
+     document.getElementById("maintDeleteDistrictBtn")?.classList.toggle("hidden", !isSuperuser()); 
       const maintEditable = canEditMaintenance();
       document.getElementById("maintAddBusBtn").classList.toggle("hidden", !maintEditable);
       document.getElementById("maintAddPmBtn").classList.toggle("hidden", !maintEditable);
