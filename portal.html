@@ -2371,38 +2371,57 @@ async function deleteTripRoute(tripId, tripName = "") {
         populateLiveFleetBusFilter();
       }
 
-     const periodSelect = document.getElementById("livePlannedPeriodSelect");
-const selectedPeriod = normalizeRoutePeriod(periodSelect?.value) || "AM";
+      const periodSelect = document.getElementById("livePlannedPeriodSelect");
+      const selectedPeriod = normalizeRoutePeriod(periodSelect?.value) || "AM";
 
-if (selectedPeriod === "TRIP") {
-  if (!allTripRoutes || allTripRoutes.length === 0) {
-    if (typeof loadTripRoutes === "function") await loadTripRoutes();
-  }
-  const cleanBus = selectedBus ? normalizeLiveBusNumber(selectedBus) : "";
-  const tripsToDraw = (allTripRoutes || []).filter(t =>
-    (!cleanBus || normalizeLiveBusNumber(t.bus_number) === cleanBus) &&
-    Number(t.origin_lat) && Number(t.origin_lng) &&
-    Number(t.destination_lat) && Number(t.destination_lng)
-  );
-  for (const trip of tripsToDraw) {
-    const oLat = Number(trip.origin_lat), oLng = Number(trip.origin_lng);
-    const dLat = Number(trip.destination_lat), dLng = Number(trip.destination_lng);
-    const line = L.polyline([[oLat, oLng], [dLat, dLng]], {
-      color: "#f59e0b", weight: 5, dashArray: "10, 8"
-    }).addTo(livePlannedRouteLayerGroup);
-    livePlannedRouteCoords.push([oLat, oLng], [dLat, dLng]);
-    line.bindPopup(`<b>Trip:</b> ${escapeHtml(trip.trip_name || "")}<br>Bus #${escapeHtml(trip.bus_number || "")} — ${escapeHtml(trip.destination_address || "")}`);
-  }
-  return;
-}
+      if (selectedPeriod === "TRIP") {
+        if (!allTripRoutes || allTripRoutes.length === 0) {
+          if (typeof loadTripRoutes === "function") await loadTripRoutes();
+        }
+        const cleanBus = selectedBus ? normalizeLiveBusNumber(selectedBus) : "";
+        const tripsToDraw = (allTripRoutes || []).filter(t =>
+          (!cleanBus || normalizeLiveBusNumber(t.bus_number) === cleanBus) &&
+          Number(t.origin_lat) && Number(t.origin_lng) &&
+          Number(t.destination_lat) && Number(t.destination_lng)
+        );
+        for (const trip of tripsToDraw) {
+          const ptA = { lat: Number(trip.origin_lat), lng: Number(trip.origin_lng) };
+          const ptB = { lat: Number(trip.destination_lat), lng: Number(trip.destination_lng) };
+          const leg = await fetchOsrmLeg(ptA, ptB);
+          const coords = leg && leg.coords?.length
+            ? leg.coords
+            : [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]];
 
-const busesToDraw = selectedBus
-  ? [{ busNum: selectedBus, period: selectedPeriod }]
-  : isShowAllBuses
-    ? getAllKnownDistrictBuses().map(busNum => ({ busNum, period: selectedPeriod }))
-    : Array.from(liveBusRowsByNumber.entries())
-        .filter(([, row]) => getLiveRowFreshness(row).status === "live")
-        .map(([busNum]) => ({ busNum, period: selectedPeriod }));
+          L.polyline(coords, {
+            renderer: livePlannedCanvasRenderer,
+            color: "#f59e0b",
+            weight: 5,
+            opacity: 0.9,
+            dashArray: "10, 6"
+          })
+            .bindPopup(`<strong>Trip: ${escapeHtml(trip.trip_name || "")}</strong><br>Bus #${escapeHtml(trip.bus_number || "")} → ${escapeHtml(trip.destination_address || "")}`)
+            .addTo(livePlannedRouteLayerGroup);
+
+          L.marker([ptA.lat, ptA.lng], {
+            icon: L.divIcon({ className: "", html: `<div class="stop-pin" style="background:#059669;">S</div>`, iconSize: [26, 26], iconAnchor: [13, 13] })
+          }).bindPopup(`<strong>Start</strong><br>${escapeHtml(trip.origin_address || "")}`).addTo(livePlannedRouteLayerGroup);
+
+          L.marker([ptB.lat, ptB.lng], {
+            icon: L.divIcon({ className: "", html: `<div class="stop-pin" style="background:#dc2626;">D</div>`, iconSize: [26, 26], iconAnchor: [13, 13] })
+          }).bindPopup(`<strong>Destination</strong><br>${escapeHtml(trip.destination_address || "")}`).addTo(livePlannedRouteLayerGroup);
+
+          livePlannedRouteCoords.push(...coords);
+        }
+        return;
+      }
+
+      const busesToDraw = selectedBus
+        ? [{ busNum: selectedBus, period: selectedPeriod }]
+        : isShowAllBuses
+          ? getAllKnownDistrictBuses().map(busNum => ({ busNum, period: selectedPeriod }))
+          : Array.from(liveBusRowsByNumber.entries())
+              .filter(([, row]) => getLiveRowFreshness(row).status === "live")
+              .map(([busNum]) => ({ busNum, period: selectedPeriod }));
 
       const builtRoutes = await Promise.all(
         busesToDraw.map(async item => ({
@@ -2446,15 +2465,17 @@ const busesToDraw = selectedBus
         }
       }
 
-      if (!allTripRoutes.length) await loadTripRoutes();
-      const tripBuses = selectedBus
-        ? [selectedBus]
-        : Array.from(new Set([
-            ...busesToDraw.map(item => normalizeLiveBusNumber(item.busNum)),
-            ...allTripRoutes.map(t => normalizeLiveBusNumber(t.bus_number))
-          ].filter(Boolean)));
-      for (const busNum of tripBuses) {
-        await renderLiveTripOverlayForBus(busNum);
+      if (selectedPeriod !== "TRIP") {
+        if (!allTripRoutes.length) await loadTripRoutes();
+        const tripBuses = selectedBus
+          ? [selectedBus]
+          : Array.from(new Set([
+              ...busesToDraw.map(item => normalizeLiveBusNumber(item.busNum)),
+              ...allTripRoutes.map(t => normalizeLiveBusNumber(t.bus_number))
+            ].filter(Boolean)));
+        for (const busNum of tripBuses) {
+          await renderLiveTripOverlayForBus(busNum);
+        }
       }
     }
 
