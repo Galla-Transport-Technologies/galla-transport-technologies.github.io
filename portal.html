@@ -651,7 +651,7 @@
                   <input type="checkbox" id="liveShowPlannedRouteCb" onchange="onLivePlannedRouteToggle()" style="width:auto;margin:0;cursor:pointer;" />
                   <span>Show Planned Route</span>
                 </label>
-                <select id="livePlannedPeriodSelect" onchange="renderLivePlannedRouteOverlay()" title="Fallback shift if tablet has not reported AM/PM" disabled>
+                <select id="livePlannedPeriodSelect" onchange="onLivePlannedPeriodChange(this)" title="Fallback shift if tablet has not reported AM/PM" disabled>
                   <option value="AM">AM</option>
                   <option value="PM">PM</option>
                   <option value="TRIP">TRIP</option>
@@ -1748,6 +1748,7 @@ async function deleteTripRoute(tripId, tripName = "") {
     let livePlannedRouteLayerGroup = null;
     let livePlannedCanvasRenderer = null;
     let livePlannedRouteCoords = [];
+    let activeRoutePeriod = "AM";
     let liveStreetBaseLayer = null;
     let liveSatelliteBaseLayer = null;
     let isLiveSatelliteView = false;
@@ -2015,8 +2016,7 @@ async function deleteTripRoute(tripId, tripName = "") {
       const cleanBus = normalizeLiveBusNumber(busNum);
       const liveRow = cleanBus ? liveBusRowsByNumber.get(cleanBus) : null;
       const appPeriod = normalizeRoutePeriod(liveRow?.route_mode);
-      const fallbackPeriod = normalizeRoutePeriod(document.getElementById("livePlannedPeriodSelect")?.value) || "AM";
-      return appPeriod || fallbackPeriod;
+      return appPeriod || activeRoutePeriod;
     }
 
     function createLiveBusIcon(busNum, isLive = true) {
@@ -2144,11 +2144,18 @@ async function deleteTripRoute(tripId, tripName = "") {
         const appPeriod = normalizeRoutePeriod(liveRow?.route_mode);
         if (appPeriod) {
           periodSel.value = appPeriod;
+          activeRoutePeriod = appPeriod;
         }
         periodSel.disabled = !cb.checked || Boolean(appPeriod);
       } else {
         periodSel.disabled = !cb.checked;
       }
+    }
+
+    async function onLivePlannedPeriodChange(periodSelect) {
+      const period = normalizeRoutePeriod(periodSelect.value) || "AM";
+      activeRoutePeriod = period;
+      await renderLivePlannedRouteOverlay();
     }
 
     async function onLiveFleetBusChange() {
@@ -2247,7 +2254,14 @@ async function deleteTripRoute(tripId, tripName = "") {
           t.origin_lat != null && t.origin_lng != null &&
           t.destination_lat != null && t.destination_lng != null
         );
-        if (!trip) return { coords: [], usedRoadRouting: false, stopCount: 0, pointCount: 0 };
+        if (!trip) {
+          const rawFilter = document.getElementById("liveFleetBusFilter")?.value || "";
+          if (rawFilter && rawFilter !== "ALL" && normalizeLiveBusNumber(rawFilter) === cleanBus) {
+            const summaryEl = document.getElementById("liveMapSummary");
+            if (summaryEl) summaryEl.textContent = "No scheduled TRIP route for this bus.";
+          }
+          return { coords: [], usedRoadRouting: false, stopCount: 0, pointCount: 0 };
+        }
 
         const leg = await fetchOsrmLeg(
           { lat: Number(trip.origin_lat), lng: Number(trip.origin_lng) },
@@ -2351,6 +2365,10 @@ async function deleteTripRoute(tripId, tripName = "") {
       if (!liveFleetMapInstance || !livePlannedRouteLayerGroup) return;
       livePlannedRouteLayerGroup.clearLayers();
       livePlannedRouteCoords = [];
+      const summaryEl = document.getElementById("liveMapSummary");
+      if (summaryEl) {
+        summaryEl.textContent = "Real-time positions for all active buses broadcasting GPS from Tiger Transport tablets.";
+      }
 
       const showOverlay = Boolean(document.getElementById("liveShowPlannedRouteCb")?.checked);
       syncLivePlannedRouteControls();
