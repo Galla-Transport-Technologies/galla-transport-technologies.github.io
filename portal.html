@@ -2465,18 +2465,6 @@ async function deleteTripRoute(tripId, tripName = "") {
         }
       }
 
-      if (selectedPeriod !== "TRIP") {
-        if (!allTripRoutes.length) await loadTripRoutes();
-        const tripBuses = selectedBus
-          ? [selectedBus]
-          : Array.from(new Set([
-              ...busesToDraw.map(item => normalizeLiveBusNumber(item.busNum)),
-              ...allTripRoutes.map(t => normalizeLiveBusNumber(t.bus_number))
-            ].filter(Boolean)));
-        for (const busNum of tripBuses) {
-          await renderLiveTripOverlayForBus(busNum);
-        }
-      }
     }
 
     function centerLiveFleetView() {
