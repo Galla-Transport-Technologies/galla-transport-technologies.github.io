@@ -621,11 +621,12 @@
                 Macon Shop Service Center &bull; Live Android pre-trip inspections, preventive maintenance alerts, work orders, and multi-district fleet tracking.
               </p>
             </div>
-            <div style="display:flex;gap:0.55rem;flex-wrap:wrap;align-items:center;">
+           <div style="display:flex;gap:0.55rem;flex-wrap:wrap;align-items:center;">
               <select id="maintDistrictFilter" onchange="renderMaintenanceAll()" title="Filter by serviced school district">
                 <option value="ALL">All Districts</option>
                 <option value="Macon R-1">Macon R-1</option>
               </select>
+              <button type="button" id="maintAddDistrictBtn" class="btn-secondary hidden" onclick="openAddDistrictModal()">+ Add District</button>
               <button type="button" id="maintAddBusBtn" class="btn-secondary" onclick="openMaintBusModal()">+ Add District Bus</button>
               <button type="button" id="maintAddPmBtn" class="btn-success" onclick="openMaintScheduleModal()">+ PM Schedule</button>
               <button type="button" id="maintAddWoBtn" class="btn-warning" onclick="openMaintWorkOrderModal()">+ Work Order</button>
@@ -951,7 +952,28 @@
       </div>
     </div>
   </div>
-
+<!-- ADD NEW DISTRICT MODAL -->
+<div id="addDistrictModal" class="modal-backdrop hidden">
+  <div class="modal" style="max-width: 440px;">
+    <h2 style="margin-top:0;">Add New School District</h2>
+    <p style="color:#94a3b8;font-size:0.88rem;margin-top:0;">
+      Adds the district to Supabase and makes it available across the maintenance dropdowns.
+    </p>
+    <div class="field-group">
+      <label for="nd_name">District Name *</label>
+      <input type="text" id="nd_name" placeholder="e.g. Bevier C-4" oninput="autoFillDistrictSlug()" />
+    </div>
+    <div class="field-group">
+      <label for="nd_slug">District Slug *</label>
+      <input type="text" id="nd_slug" placeholder="e.g. bevier-c-4" />
+    </div>
+    <div id="addDistrictError" class="error"></div>
+    <div style="display:flex;justify-content:flex-end;gap:0.75rem;margin-top:1.25rem;">
+      <button type="button" class="btn-secondary" onclick="closeAddDistrictModal()">Cancel</button>
+      <button type="button" id="saveDistrictBtn" class="btn-success" onclick="saveNewDistrict()">Save District</button>
+    </div>
+  </div>
+</div>
   <!-- MAINTENANCE: ADD / UPDATE DISTRICT BUS MODAL -->
   <div id="maintBusModal" class="modal-backdrop hidden">
     <div class="modal">
@@ -2486,15 +2508,16 @@
         statusEl.textContent = "Loading maintenance & fleet shop data...";
       }
 
-      const [fleetRes, schedRes, woRes, defRes, notifRes, preTripRes] = await Promise.all([
-        sb.from("maintenance_fleet").select("*").order("district_name").order("bus_number"),
-        sb.from("v_maintenance_due_alerts").select("*").order("district_name").order("bus_number"),
-        sb.from("maintenance_work_orders").select("*").order("created_at", { ascending: false }),
-        sb.from("maintenance_defect_reports").select("*").order("reported_at", { ascending: false }),
-        sb.from("maintenance_notifications").select("*").is("acknowledged_at", null).order("created_at", { ascending: false }),
-        sb.from("pre_trip_reports").select("*").order("created_at", { ascending: false }).limit(150)
-      ]);
-
+   const [fleetRes, schedRes, woRes, defRes, notifRes, preTripRes, distRes] = await Promise.all([
+  sb.from("maintenance_fleet").select("*").order("district_name").order("bus_number"),
+  sb.from("v_maintenance_due_alerts").select("*").order("district_name").order("bus_number"),
+  sb.from("maintenance_work_orders").select("*").order("created_at", { ascending: false }),
+  sb.from("maintenance_defect_reports").select("*").order("reported_at", { ascending: false }),
+  sb.from("maintenance_notifications").select("*").is("acknowledged_at", null).order("created_at", { ascending: false }),
+  sb.from("pre_trip_reports").select("*").order("created_at", { ascending: false }).limit(150),
+  sb.from("districts").select("id, name, slug").order("name")
+]);
+allDistricts = distRes.error ? [] : (distRes.data || []);
       const firstErr = fleetRes.error || schedRes.error || woRes.error || defRes.error || notifRes.error;
       if (firstErr) {
         if (statusEl) statusEl.textContent = "Maintenance load error: " + firstErr.message;
@@ -2608,14 +2631,14 @@
       const sel = document.getElementById("maintDistrictFilter");
       if (!sel) return;
       const current = sel.value;
-      const districtSet = new Set([
-        "Macon R-1",
-        ...maintFleet.map(b => b.district_name),
-        ...maintWorkOrders.map(w => w.district_name),
-        ...maintDefects.map(d => d.district_name),
-        ...maintPreTripReports.map(r => r.district_name)
-      ].filter(Boolean));
-
+     const districtSet = new Set([
+  "Macon R-1",
+  ...allDistricts.map(d => d.name),
+  ...maintFleet.map(b => b.district_name),
+  ...maintWorkOrders.map(w => w.district_name),
+  ...maintDefects.map(d => d.district_name),
+  ...maintPreTripReports.map(r => r.district_name)
+].filter(Boolean));
       const sorted = Array.from(districtSet).sort();
       sel.innerHTML = `<option value="ALL">All Districts (${sorted.length})</option>` +
         sorted.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join("");
@@ -3166,7 +3189,68 @@ function printPreTripLogs() {
           }).join("")
         : `<tr><td colspan="7" style="color:#94a3b8;">No Android pre-trip inspection reports match this filter.</td></tr>`;
     }
+let allDistricts = [];
 
+    function autoFillDistrictSlug() {
+      const name = document.getElementById("nd_name").value.trim();
+      const slugInput = document.getElementById("nd_slug");
+      slugInput.value = name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    }
+
+    function openAddDistrictModal() {
+      if (!isSuperuser()) return;
+      document.getElementById("nd_name").value = "";
+      document.getElementById("nd_slug").value = "";
+      document.getElementById("addDistrictError").textContent = "";
+      document.getElementById("addDistrictModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("nd_name").focus(), 50);
+    }
+
+    function closeAddDistrictModal() {
+      document.getElementById("addDistrictModal").classList.add("hidden");
+    }
+
+    async function saveNewDistrict() {
+      if (!isSuperuser()) return;
+      const errEl = document.getElementById("addDistrictError");
+      const btn = document.getElementById("saveDistrictBtn");
+      errEl.textContent = "";
+
+      const name = document.getElementById("nd_name").value.trim();
+      const slug = document.getElementById("nd_slug").value.trim().toLowerCase();
+
+      if (!name || !slug) {
+        errEl.textContent = "District Name and Slug are required.";
+        return;
+      }
+
+      btn.disabled = true;
+      const { data, error } = await sb
+        .from("districts")
+        .insert({ name, slug })
+        .select("id, name, slug")
+        .single();
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = "Failed to add district: " + error.message;
+        return;
+      }
+
+      if (data) {
+        allDistricts.push(data);
+      }
+      closeAddDistrictModal();
+      populateMaintDistrictFilter();
+      const filterSel = document.getElementById("maintDistrictFilter");
+      if (filterSel) filterSel.value = name;
+      renderMaintenanceAll();
+      const statusEl = document.getElementById("maintStatus");
+      if (statusEl) statusEl.textContent = `Added district "${name}".`;
+    }
     // Maintenance Modals & Mutations
     function openMaintBusModal() {
       if (!canEditMaintenance()) return;
@@ -4223,7 +4307,8 @@ function openEditMaintBusModal(busId) {
       document.getElementById("rosterSubtitle").textContent = canEditRoutes()
         ? "Edits save directly to your district database. Drivers tap REFRESH on tablets to pull updates."
         : "Read-only roster view. Contact a dispatcher or district admin to request route or stop changes.";
-
+document.getElementById("maintAddDistrictBtn")?.classList.toggle("hidden", !isSuperuser());
+      
       const maintEditable = canEditMaintenance();
       document.getElementById("maintAddBusBtn").classList.toggle("hidden", !maintEditable);
       document.getElementById("maintAddPmBtn").classList.toggle("hidden", !maintEditable);
