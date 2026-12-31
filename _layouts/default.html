@@ -4,36 +4,43 @@
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-
-    <!-- Explicit Favicon Links -->
     <link rel="icon" type="image/png" href="{{ '/Firefly.png' | relative_url }}">
     <link rel="shortcut icon" type="image/png" href="{{ '/Firefly.png' | relative_url }}">
     <link rel="apple-touch-icon" href="{{ '/Firefly.png' | relative_url }}">
-
     <link rel="stylesheet" href="{{ '/assets/css/style.css?v=' | append: site.github.build_revision | relative_url }}">
     {% seo %}
   </head>
-   <body>
-    <header class="page-header" role="banner">
-      <h1 class="project-name">{{ site.title | default: site.github.repository_name }}</h1>
-      <h2 class="project-tagline">{{ site.description | default: site.github.project_tagline }}</h2>
+  <body>
+    <a class="skip-link" href="#content">Skip to content</a>
+    <header class="site-header" role="banner">
+      <div class="site-header-inner">
+        <a class="brand" href="{{ '/' | relative_url }}" aria-label="Galla Transport Technologies home">
+          <img src="{{ '/Firefly.png' | relative_url }}" alt="" width="44" height="44">
+          <span>Galla Transport Technologies</span>
+        </a>
+        <nav class="site-nav" aria-label="Primary navigation">
+          <a href="{{ '/' | relative_url }}" {% if page.url == '/' %}aria-current="page"{% endif %}>Home</a>
+          <a href="{{ '/Tiger-Transport' | relative_url }}" {% if page.url contains 'Tiger-Transport' %}aria-current="page"{% endif %}>Tiger Transport</a>
+          <a href="{{ '/about' | relative_url }}" {% if page.url contains 'about' %}aria-current="page"{% endif %}>About</a>
+          <a href="{{ '/support.html' | relative_url }}" {% if page.url contains 'support' %}aria-current="page"{% endif %}>Support</a>
+          <a href="{{ '/contact' | relative_url }}" {% if page.url contains 'contact' %}aria-current="page"{% endif %}>Contact</a>
+          <a class="nav-login" href="{{ '/portal.html' | relative_url }}">District Login</a>
+        </nav>
+      </div>
     </header>
-<nav style="background-color: #1a1a1a; border-bottom: 2px solid #8B0000; padding: 10px 16px; text-align: center;">
-  <div style="max-width: 900px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 20px;">
-    <a href="/" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Home</a>
-    <a href="/Tiger-Transport" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Tiger Transport</a>
-    <a href="/about" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">About</a>
-    <a href="/support.html" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Support</a>
-    <a href="/contact" style="color: #ffffff; text-decoration: none; font-weight: 600; font-size: 0.95rem;">Contact</a>
-    <a href="/portal.html" class="nav-login-btn">District Login</a>
-  </div>
-</nav>
     <main id="content" class="main-content" role="main">
+      {% unless page.url == '/' %}
+        <div class="page-heading">
+          <p class="page-eyebrow">Galla Transport Technologies</p>
+          <h1>{{ page.title }}</h1>
+        </div>
+      {% endunless %}
       {{ content }}
-
-      <footer class="site-footer">
-        <p style="text-align: center; color: #666; font-size: 0.9rem; margin-top: 40px;">
-          © 2026 Galla Transport Technologies LLC. All rights reserved.
+      <footer class="site-footer" role="contentinfo">
+        <p>
+          <span>&copy; 2026 Galla Transport Technologies LLC.</span>
+          <a href="{{ '/privacy' | relative_url }}">Privacy</a>
+          <a href="{{ '/contact' | relative_url }}">Contact</a>
         </p>
       </footer>
     </main>

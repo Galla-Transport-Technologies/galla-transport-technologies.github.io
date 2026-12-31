@@ -3,7 +3,6 @@ layout: default
 title: Privacy Policy
 ---
 
-
 **Effective Date:** October 2026  
 **Entity:** Galla Transport Technologies LLC
 
@@ -22,10 +21,3 @@ Roster and attendance logs are secured with role-based authentication, restricte
 
 ## 4. Contact Us
 For privacy questions, data requests, or compliance inquiries, please reach out through our [Contact Form](contact) or via official correspondence.
-
----
-
-<p style="text-align: center; margin-top: 30px;">
-  <a href="./" style="font-weight: 600; text-decoration: none; color: #8B0000;">← Return to Home</a> &nbsp;|&nbsp; 
-  <a href="contact" style="font-weight: 600; text-decoration: none; color: #8B0000;">Contact Us →</a>
-</p>
